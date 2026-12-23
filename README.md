@@ -47,7 +47,11 @@ npm run build && npm start   # Express version at http://localhost:3000
 | `main` | Full test suite (pull requests into `main` run it too) | No |
 | `production` | Sanity check, under a minute | Yes, to GitHub Pages |
 
-Work goes to `main`. When its tests are green, publish it with `git push origin main:production`.
+1. Push work to `main`. The full tests run.
+2. When they pass, a pull request from `main` into `production` opens by itself, or the open one is updated.
+3. The repository owner reviews and **approves** it. It merges by itself, the sanity check runs and the site updates. Nobody else's approval counts.
+
+This needs one repository setting: Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests".
 
 ## One codebase, two homes
 
