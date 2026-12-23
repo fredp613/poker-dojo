@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ATLAS, BACK, type DeckStyle, deckUrl, frameOf } from './atlas';
-import { type DesignId, designById, type Signal, SIGNAL_COLOR, type ViewId, viewById } from './looks';
+import type { Mood } from '../core/mind';
+import { CARD_SIZES, type CardSize, type DesignId, designById, type Signal, SIGNAL_COLOR, type ViewId, viewById } from './looks';
 import { Person } from './people';
 import { breakChips, CHIP_COLORS, type Layout, type Pose, pose, seatAngle, type Stage, type Thing } from './pose';
 import { chipFace, feltTexture } from './textures';
@@ -10,8 +11,27 @@ const CARD_H = CARD_W * 1.4;
 const CHIP_R = 0.17;
 const CHIP_H = 0.055;
 
+/** Fetch a file and report how much of it has arrived. */
+async function download(url: string, progress: (share: number) => void): Promise<Blob> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Could not load ${url}`);
+  const size = Number(r.headers.get('content-length')) || 380_000;
+  if (!r.body) return r.blob();
+  const reader = r.body.getReader();
+  const parts: BlobPart[] = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value as BlobPart);
+    got += value.length;
+    progress(Math.min(1, got / size));
+  }
+  return new Blob(parts, { type: 'image/webp' });
+}
+
 /** Lit felt, a padded rail, cards that turn over in the air and, up close, the players themselves. */
-export async function createStage3D(deck: DeckStyle, view: ViewId, designId: DesignId): Promise<Stage> {
+export async function createStage3D(deck: DeckStyle, view: ViewId, designId: DesignId, cardSize: CardSize, progress: (share: number) => void = () => {}): Promise<Stage> {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
   renderer.shadowMap.enabled = true;
@@ -33,7 +53,8 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
   fill.position.set(0, 4, 8);
   scene.add(fill);
 
-  const tex = await new THREE.TextureLoader().loadAsync(deckUrl(deck));
+  const art = URL.createObjectURL(await download(deckUrl(deck), progress));
+  const tex = await new THREE.TextureLoader().loadAsync(art).finally(() => URL.revokeObjectURL(art));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const sheetW = ATLAS.cw * ATLAS.cols;
@@ -72,6 +93,9 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
   const tableGroup = new THREE.Group();
   const crowd = new THREE.Group();
   scene.add(tableGroup, crowd);
+  let heroPx = 80;
+  let sizes = CARD_SIZES[cardSize];
+  const moods = new Map<number, Mood>();
   let spec = viewById(view);
   let design = designById(designId);
   let n = 6;
@@ -213,6 +237,7 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
       p.root.rotation.y = Math.atan2(-q.x * 0.72, half.z * 0.75 - q.z);
       p.settle(signals.get(i) === 'fold');
       p.setTurn(turnAt === i);
+      p.mood = moods.get(i) ?? 'calm';
       crowd.add(p.root);
     });
     run();
@@ -306,6 +331,12 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
     get people() {
       return spec.people > 0;
     },
+    get heroTop() {
+      return H - heroPx * 1.4 - 12;
+    },
+    get heroWidth() {
+      return heroPx;
+    },
     layout: null as unknown as Layout,
     setView(v) {
       spec = viewById(v);
@@ -314,6 +345,18 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
       design = designById(d);
       buildTable();
       stage.render();
+    },
+    setCardSize(s) {
+      sizes = CARD_SIZES[s];
+    },
+    mood(i, m) {
+      if (m) moods.set(i, m);
+      else moods.delete(i);
+      const p = people[i];
+      if (!p) return;
+      p.mood = m ?? 'calm';
+      if (calm) pose3(1);
+      else wake();
     },
     seatPeople(list) {
       if (list.join() === ids.join()) return;
@@ -345,7 +388,10 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
       renderer.setSize(W, H);
       cam.aspect = W / H;
       tall = H > W * 0.82;
-      half = tall ? spec.tall : spec.wide;
+      half = { ...(tall ? spec.tall : spec.wide) };
+      // More room, as with the small panel, goes to the table: deeper felt and a slightly higher camera.
+      const room = tall ? Math.max(-0.1, Math.min(0.5, H / W - 0.92)) : 0;
+      half.z *= 1 + room * (spec.people ? 1.25 : 0.5);
       const ring = !spec.people;
       buildTable();
       for (let i = 0; i < 6; i++) {
@@ -353,13 +399,14 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
         anchors[i] = new THREE.Vector3(p.x, ring || i === 0 ? 0.25 : 1.62 * spec.people, p.z);
       }
       // Pull the camera back until every seat fits, whatever the screen shape.
-      const angle = spec.angle[tall ? 0 : 1];
+      const angle = spec.angle[tall ? 0 : 1] + (spec.people ? room * 0.75 : 0);
       cam.fov = spec.fov[tall ? 0 : 1];
       cam.updateProjectionMatrix();
       const look = new THREE.Vector3(0, 0, ring ? 0.34 : 0);
       const mx = ring ? (tall ? 40 : 60) : tall ? 40 : 90;
       const top = ring ? 46 : 66;
-      const px = Math.min(tall ? (ring ? 84 : 70) : ring ? 92 : 84, (W * 0.92) / (1 + (hole - 1) * (hole > 5 ? 0.56 : hole > 2 ? 0.7 : 0.66)), H * 0.24);
+      const px = Math.min((tall ? (ring ? 94 : 88) : ring ? 100 : 94) * sizes.hand, (W * 0.92) / (1 + (hole - 1) * (hole > 5 ? 0.56 : hole > 2 ? 0.7 : 0.66)), H * 0.25 * Math.max(1, sizes.hand * 0.92));
+      heroPx = px;
       const aim = (d: number, y: number) => {
         look.y = y;
         cam.position.set(0, y + Math.sin(angle) * d, look.z + Math.cos(angle) * d);
@@ -386,12 +433,12 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
           return s.x > mx && s.x < W - mx && s.y > top - 1;
         });
         const near = toScreen(0, 0, ring ? half.z + 0.5 : 0.95);
-        if (ok && near.y < (ring ? H + 12 : H - px * 1.4 - 30) && cam.position.z > half.z + 0.6) break;
+        if (ok && near.y < (ring ? H + 12 : H - Math.min(px * 1.4, H * 0.35, 140) - 28) && cam.position.z > half.z + 0.6) break;
       }
       // Cards lying on the felt are lifted towards a low camera, or nobody could read them.
       const prop = ring && angle > 0.9 ? 0 : Math.max(0, (Math.PI / 2 - angle) * (ring ? 0.35 : 0.62));
       const stand = (s: number, t: number) => (Math.sin(t) * CARD_H * s) / 2;
-      const u = ring ? (tall ? 1.1 : 1) : tall ? 0.98 : 1.05;
+      const u = (ring ? (tall ? 1.1 : 1) : tall ? 1.02 : 1.05) * sizes.board;
       const bz = ring ? (tall ? -0.15 : -0.12) : 0.12;
 
       // Your own cards float just in front of the camera, always the same readable size.
@@ -408,7 +455,7 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
         arc: 1.1,
         deck: pose({ x: 0, y: -half.z * 0.62, z: 0.05, s: 0.7 }),
         muck: pose({ x: 0, y: -half.z * 0.62, z: 0.03, s: 0.6, a: 0 }),
-        pot: pose({ x: ring ? 0 : 0, y: bz + CARD_H * u * 0.5 + (ring ? (tall ? 0.55 : 0.42) : 0.36) }),
+        pot: pose({ x: ring ? 0 : -0.52, y: bz + CARD_H * u * 0.5 + (ring ? (tall ? 0.55 : 0.42) : 0.36) }),
         board: (i) => pose({ x: (i - 2) * CARD_W * u * 1.1, y: bz, z: 0.012 + stand(u, prop), s: u, flip: 1, tilt: prop }),
         card: (c) => {
           const mid = (c.count - 1) / 2;
@@ -447,10 +494,10 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
         },
         bet: (s) => {
           if (!ring) {
-            if (s === 0) return pose({ x: 0, y: half.z * 0.8 });
-            const p = at(s, 0.5);
+            if (s === 0) return pose({ x: 0.58, y: bz + CARD_H * u * 0.5 + 0.36 });
+            const p = at(s, 0.58);
             const side = Math.abs(at(s, 1).x) > half.x * 0.8;
-            return side ? pose({ x: at(s, 0.74).x, y: bz + 0.72 }) : pose({ x: p.x + (Math.abs(p.x) < 0.2 ? 0.62 : 0), y: Math.min(at(s, 0.55).z, bz - 0.85) });
+            return side ? pose({ x: at(s, 0.74).x, y: bz + 0.72 }) : pose({ x: p.x, y: Math.min(at(s, 0.52).z, bz - 0.78) });
           }
           if (s === 0) return pose({ x: 0, y: half.z - (tall ? 1.55 : 1.35) });
           const p = at(s, 1);

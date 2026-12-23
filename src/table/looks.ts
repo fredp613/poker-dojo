@@ -18,13 +18,13 @@ export interface ViewSpec {
 export const VIEWS: ViewSpec[] = [
   { id: 'high', name: 'Overhead', blurb: 'High above the table. Everything at a glance.', angle: [1.02, 0.86], fov: [42, 36], tall: { x: 2.35, z: 3.3 }, wide: { x: 4.5, z: 2.6 }, people: 0 },
   { id: 'stand', name: 'Standing', blurb: 'Looking down from behind your chair.', angle: [0.8, 0.66], fov: [46, 38], tall: { x: 2.35, z: 3 }, wide: { x: 4.4, z: 2.5 }, people: 0 },
-  { id: 'rail', name: 'On the rail', blurb: 'The whole table, with the players around it.', angle: [0.68, 0.56], fov: [44, 36], tall: { x: 2.45, z: 2.5 }, wide: { x: 4.2, z: 2.3 }, people: 1.15 },
-  { id: 'seat', name: 'In your seat', blurb: 'Lower and closer. You see them react.', angle: [0.5, 0.42], fov: [50, 40], tall: { x: 2.15, z: 2 }, wide: { x: 3.7, z: 2 }, people: 1.3 },
-  { id: 'table', name: 'Face to face', blurb: 'Eye level, right in the game.', angle: [0.34, 0.29], fov: [58, 44], tall: { x: 1.9, z: 1.6 }, wide: { x: 3.1, z: 1.7 }, people: 1.5 },
+  { id: 'rail', name: 'On the rail', blurb: 'The whole table, with the players around it.', angle: [0.68, 0.56], fov: [44, 36], tall: { x: 2.55, z: 2.6 }, wide: { x: 4.2, z: 2.3 }, people: 1 },
+  { id: 'seat', name: 'In your seat', blurb: 'Lower and closer. You see them react.', angle: [0.5, 0.42], fov: [50, 40], tall: { x: 2.4, z: 2.25 }, wide: { x: 3.7, z: 2 }, people: 1.12 },
+  { id: 'table', name: 'Face to face', blurb: 'Eye level, right in the game.', angle: [0.34, 0.29], fov: [58, 44], tall: { x: 2.2, z: 1.95 }, wide: { x: 3.1, z: 1.7 }, people: 1.28 },
 ];
 export const viewById = (id: string) => VIEWS.find((v) => v.id === id) ?? VIEWS[0]!;
 
-export type DesignId = 'dojo' | 'casino' | 'midnight' | 'ruby' | 'lounge' | 'frost';
+export type DesignId = 'dojo' | 'casino' | 'midnight' | 'ruby' | 'lounge' | 'frost' | 'deco' | 'lava' | 'salon' | 'concrete' | 'backroom';
 
 export interface Design {
   id: DesignId;
@@ -33,7 +33,7 @@ export interface Design {
   felt: [string, string, string];
   rail: string;
   line: string;
-  pattern: 'plain' | 'suits' | 'lattice';
+  pattern: 'plain' | 'suits' | 'lattice' | 'fans' | 'rings' | 'spray' | 'pinstripe';
   /** Room behind the table. */
   room: [string, string, string];
 }
@@ -45,9 +45,24 @@ export const DESIGNS: Design[] = [
   { id: 'ruby', name: 'Ruby room', felt: ['#a8323f', '#852432', '#54141f'], rail: '#3b2118', line: '#f6c650', pattern: 'suits', room: ['#54303a', '#331b26', '#22121a'] },
   { id: 'lounge', name: 'Violet lounge', felt: ['#7b53b3', '#5d3b91', '#37215c'], rail: '#c9b48a', line: '#f3a9c0', pattern: 'lattice', room: ['#3c3f6b', '#262847', '#1a1b32'] },
   { id: 'frost', name: 'Frost', felt: ['#7fa3b5', '#5f8499', '#3d5c6e'], rail: '#e9e4da', line: '#fbf7ee', pattern: 'plain', room: ['#4a5f70', '#2d3c49', '#1d2832'] },
+  { id: 'deco', name: 'Speakeasy', felt: ['#23765e', '#175443', '#0b3126'], rail: '#1c1613', line: '#e3bf66', pattern: 'fans', room: ['#26463c', '#142a24', '#0b1814'] },
+  { id: 'lava', name: 'Disco', felt: ['#d98632', '#b5651f', '#6f3a10'], rail: '#4a2a16', line: '#fdf0d5', pattern: 'rings', room: ['#6d3f24', '#3f2517', '#2a170d'] },
+  { id: 'salon', name: 'Onyx salon', felt: ['#3a3a44', '#28282f', '#141418'], rail: '#8a6630', line: '#ebcd90', pattern: 'lattice', room: ['#5a2239', '#30111e', '#1c0811'] },
+  { id: 'concrete', name: 'Basement', felt: ['#59636e', '#414a53', '#272d34'], rail: '#17191d', line: '#ff86b7', pattern: 'spray', room: ['#333c47', '#1a1f26', '#0d1015'] },
+  { id: 'backroom', name: 'Back room', felt: ['#8a2329', '#64171c', '#360b0e'], rail: '#17120f', line: '#dcd2bc', pattern: 'pinstripe', room: ['#3b3438', '#1f1c1e', '#111011'] },
 ];
 export const designById = (id: string) => DESIGNS.find((d) => d.id === id) ?? DESIGNS[0]!;
 
 /** What a player just did. Colour and shape are the same everywhere it appears. */
 export type Signal = 'raise' | 'call' | 'check' | 'fold' | 'allin' | 'win' | 'none';
-export const SIGNAL_COLOR: Record<Signal, string> = { raise: '#f6c650', call: '#8cc7f0', check: '#fbf7ee', fold: '#6b5a86', allin: '#ff6a4d', win: '#7fd0ae', none: '#000000' };
+const NORMAL: Record<Signal, string> = { raise: '#f6c650', call: '#8cc7f0', check: '#fbf7ee', fold: '#6b5a86', allin: '#ff6a4d', win: '#7fd0ae', none: '#000000' };
+/** From the Okabe-Ito palette, which stays distinct for all common kinds of colour blindness. */
+const SAFE: Record<Signal, string> = { ...NORMAL, raise: '#f0e442', call: '#56b4e9', allin: '#d55e00', win: '#ffffff' };
+export const SIGNAL_COLOR: Record<Signal, string> = { ...NORMAL };
+export const setSignalColors = (safe: boolean) => void Object.assign(SIGNAL_COLOR, safe ? SAFE : NORMAL);
+
+export type CardSize = 's' | 'm' | 'l' | 'xl';
+/** Your hand, and the cards on the table. */
+export const CARD_SIZES: Record<CardSize, { name: string; hand: number; board: number }> = {
+  s: { name: 'Small', hand: 0.78, board: 0.94 }, m: { name: 'Medium', hand: 1, board: 1.08 }, l: { name: 'Large', hand: 1.2, board: 1.17 }, xl: { name: 'Huge', hand: 1.42, board: 1.24 },
+};

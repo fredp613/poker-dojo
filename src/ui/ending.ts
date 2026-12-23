@@ -3,10 +3,12 @@ import { createGame, type Ending, type SavedGame } from '../app/session';
 import { GRADES, type Grade } from '../core/ai/analysis';
 import { VARIANTS } from '../core/variants';
 import { face, h } from './dom';
+import { characterOf } from '../app/minds';
+import { record } from './player-sheet';
 import { gradeMark } from './review';
 import { ordinal } from './table-screen';
 
-export function endingScreen(app: App, s: SavedGame, e: Ending) {
+export function endingScreen(app: App, s: SavedGame, e: Ending, gained = 0) {
   const x = e.session;
   const cash = x.mode === 'cash';
   const head = cash ? (x.netBb >= 0 ? `Up ${x.netBb} big blinds` : `Down ${Math.abs(x.netBb)} big blinds`) : x.place === 1 ? 'You won the tournament' : `You finished ${ordinal(x.place!)} of ${x.players}`;
@@ -20,6 +22,7 @@ export function endingScreen(app: App, s: SavedGame, e: Ending) {
         h('div', null, h('dt', null, 'Accuracy'), h('dd', null, `${Math.round(x.accuracy)}%`)),
         h('div', null, h('dt', null, 'Hints used'), h('dd', null, String(s.meta.hints))))),
     h('p', { class: 'fine' }, 'The game score is three quarters how well you played and one quarter how it turned out.'),
+    gained > 0 ? h('section', null, h('h2', null, `You gained ${gained} experience`), record(characterOf(app, 'you'))) : null,
     e.unlocked.length ? h('section', { class: 'unlocked' }, h('h2', null, e.unlocked.length === 1 ? 'New coach' : 'New coaches'), e.unlocked.map((c) => h('div', { class: 'person' }, face(c.id), h('div', null, h('strong', null, c.name), h('p', null, c.focus))))) : null,
     s.meta.accN ? h('section', null, h('h2', null, 'Your decisions'), h('ul', { class: 'grades' }, (Object.keys(GRADES) as Grade[]).map((g) => h('li', null, gradeMark(g), h('span', { class: 'num' }, String(s.meta.grades[g] ?? 0)))))) : null,
     h('div', { class: 'stack-btns' },

@@ -11,8 +11,10 @@ import { redeemScreen, rootScreen, signInScreen, upgradeScreen } from './ui/gate
 import { forgetKey, invitesScreen } from './ui/invites';
 import { lobbyScreen } from './ui/lobby';
 import { gameReviewScreen, HandPlayer } from './ui/game-review';
+import { progressBar } from './ui/progress';
 import { settingsScreen } from './ui/settings';
 import { statsScreen } from './ui/stats';
+import { lastTheme } from './ui/themes';
 import { TableScreen } from './ui/table-screen';
 
 const root = document.getElementById('app')!;
@@ -85,9 +87,15 @@ function route_() {
   }
 }
 
+lastTheme();
+
 async function boot() {
   const mode = document.querySelector<HTMLMetaElement>('meta[name=backend]')?.content;
-  api = mode === 'server' ? new ServerBackend() : new LocalBackend(await loadSql(), trust);
+  const bar = progressBar('Setting the table');
+  document.querySelector('.boot')?.replaceChildren(bar.el);
+  bar.set(0.35);
+  api = mode === 'server' ? new ServerBackend() : new LocalBackend(await loadSql((x) => bar.set(0.35 + x * 0.5)), trust);
+  bar.set(0.9, 'Finding your seat');
   const me = await api.init();
   if (me) {
     app = new App(api, go);

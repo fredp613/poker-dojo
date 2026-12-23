@@ -1,5 +1,6 @@
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from '@simplewebauthn/browser';
 import type { AdminKey, InviteRole, NewInvite } from '../auth/invites';
+import type { Character } from '../core/mind';
 import type { Hand, Invite, Profile, Session } from '../db/schema';
 
 export interface Me {
@@ -14,6 +15,7 @@ export interface Snapshot {
   profile: Profile;
   sessions: Session[];
   save: unknown;
+  characters: Character[];
 }
 
 /** Errors whose message is safe and useful to show the player. */
@@ -52,6 +54,7 @@ export interface Backend {
   addHand(h: Omit<Hand, 'userId'>): Promise<void>;
   putSave(state: unknown): Promise<void>;
   clearSave(): Promise<void>;
+  saveCharacters(list: Character[]): Promise<void>;
   resetProgress(): Promise<void>;
 
   /** Whole-database backup, only where the data lives in this browser. */

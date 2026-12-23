@@ -1,6 +1,7 @@
 name: Full tests
 
 # The long suite: every game and view, accounts, offline, accessibility, Express. Does not deploy.
+# When it passes on main, it opens (or updates) the release pull request into production.
 on:
   push:
     branches: [main]
@@ -32,3 +33,29 @@ jobs:
         if: failure()
         with: { name: playwright-report, path: playwright-report, retention-days: 7 }
       - run: npm run build
+
+  release-pr:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read, pull-requests: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Open or update the release pull request
+        run: |
+          if [ "$(gh api "repos/$REPO/compare/production...main" -q .ahead_by)" = 0 ]; then echo "Nothing to release."; exit 0; fi
+          {
+            echo "The full tests passed on \`main\`. **Approve this pull request to publish it.** It then merges by itself and the site updates in about two minutes."
+            echo
+            echo "What is new:"
+            gh api "repos/$REPO/compare/production...main" -q '.commits[] | select(.parents | length < 2) | "- " + (.commit.message | split("\n")[0])'
+          } > body.md
+          n=$(gh pr list -R "$REPO" --base production --head main --state open --json number -q '.[0].number')
+          if [ -n "$n" ]; then
+            gh api -X PATCH "repos/$REPO/pulls/$n" -F body=@body.md --silent
+          else
+            gh pr create -R "$REPO" --base production --head main --title "Release to the live site" --body-file body.md --reviewer "$GITHUB_REPOSITORY_OWNER"
+          fi

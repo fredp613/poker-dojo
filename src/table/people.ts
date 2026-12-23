@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Mood } from '../core/mind';
 import type { Signal } from './looks';
 
 /** Cartoon players built from simple shapes, so there are no models to download. */
@@ -52,6 +53,9 @@ export class Person {
   private seed = Math.random() * 10;
   private gaze = 0;
   wantGaze = 0;
+  mood: Mood = 'calm';
+  /** Expression, eased from one mood to the next: smile, brow, lids, slump, jitter, tilt. */
+  private feel = [0, 0, 0, 0, 0, 0];
 
   constructor(id: string) {
     const k = LOOKS[id] ?? LOOKS.remy!;
@@ -201,6 +205,15 @@ export class Person {
     this.lean += ((this.turn ? 0.13 : 0) - this.lean) * k;
     this.gaze += (this.wantGaze - this.gaze) * k * 0.6;
     const p = t + this.seed;
+    const want = FACES[this.mood];
+    this.feel = this.feel.map((x, i) => x + (want[i]! - x) * k * 0.4);
+    const [joy, brow, heavy, slump, jitter, tilt] = this.feel as [number, number, number, number, number, number];
+    const calmBody = still ? 0 : 1 - this.folded * 0.5;
+    const tremble = Math.sin(p * 31) * 0.006 * jitter * calmBody;
+    const glance = this.mood === 'fidgety' || this.mood === 'nervous' || this.mood === 'strange' ? Math.sin(p * 1.9) * Math.sin(p * 0.73) * 0.55 * jitter * calmBody : 0;
+    const tap = this.mood === 'fidgety' || this.mood === 'frustrated' ? Math.max(0, Math.sin(p * 11)) * 0.05 * jitter * calmBody : 0;
+    const nodOff = this.mood === 'tired' && !still ? Math.max(0, Math.sin(p * 0.55)) ** 6 * 0.3 : 0;
+    const chat = this.mood === 'talkative' && !still ? Math.max(0, Math.sin(p * 9) * Math.sin(p * 1.1)) : 0;
     const breathe = still ? 0 : Math.sin(p * 1.7) * 0.012;
     const age = t - this.doing.at;
     const live = (d: number) => (age >= 0 && age < d ? Math.sin((Math.PI * age) / d) : 0);
@@ -213,12 +226,12 @@ export class Person {
     const shake = kind === 'fold' && age >= 0 && age < 0.8 ? Math.sin(age * 16) * 0.22 * (1 - age / 0.8) : 0;
     const nod = kind === 'call' ? live(0.5) * 0.22 : 0;
 
-    this.body.position.set(0, breathe + bounce - this.folded * 0.07, 0);
-    this.body.rotation.x = this.lean + push * 0.17 - this.folded * 0.17;
-    this.head.rotation.set(nod - this.lean * 0.7 - push * 0.1 + this.folded * 0.3, this.gaze * (1 - this.folded * 0.5) + shake, still ? 0 : Math.sin(p * 0.6) * 0.035);
+    this.body.position.set(tremble, breathe + bounce - this.folded * 0.07 - slump * 0.05, 0);
+    this.body.rotation.x = this.lean + push * 0.17 - this.folded * 0.17 + slump * 0.09;
+    this.head.rotation.set(nod - this.lean * 0.7 - push * 0.1 + this.folded * 0.3 + slump * 0.16 + nodOff, this.gaze * (1 - this.folded * 0.5) + shake + glance, tilt * 0.3 + (still ? 0 : Math.sin(p * 0.6) * 0.035));
 
     const blink = !still && p % 3.7 < 0.13 ? 1 : 0;
-    const lid = Math.max(blink, this.folded * 0.55);
+    const lid = Math.max(blink, this.folded * 0.55, heavy, nodOff * 3);
     for (const l of this.lids) {
       l.scale.y = Math.max(0.001, 0.112 * lid);
       l.position.y = 0.035 + 0.105 * (1 - lid) * (lid > 0 ? 1 : 0);
@@ -226,17 +239,18 @@ export class Person {
     const fierce = kind === 'raise' || kind === 'allin' ? Math.min(1, Math.max(0, 1 - (age - 2.5))) : 0;
     this.brows.forEach((b, i) => {
       const x = i ? 1 : -1;
-      b.rotation.z = Math.PI / 2 + x * (-0.12 + (age < 3.5 ? fierce : 0) * 0.5 - this.folded * 0.35);
+      b.rotation.z = Math.PI / 2 + x * (-0.12 + (age < 3.5 ? fierce : 0) * 0.5 - this.folded * 0.35 * (1 - Math.abs(brow)) + brow * 0.5);
       b.position.y = 0.185 + (this.turn ? 0.02 : 0) + cheer * 0.03;
     });
-    const smile = cheer ? 1.35 : this.folded > 0.5 ? 0.7 : 1;
-    this.mouth.scale.set(smile, this.folded > 0.5 ? -0.55 : cheer ? 1.4 : 0.7, 1);
+    const smile = cheer ? 1.35 : this.folded > 0.5 ? 0.7 : 1 + Math.max(0, joy) * 0.3;
+    const curve = cheer ? 1.4 : joy < 0 ? 0.35 + joy * 1.15 : (this.folded > 0.5 ? -0.55 : 0.7) + joy * 0.55;
+    this.mouth.scale.set(smile, Math.abs(curve) < 0.12 ? 0.12 : curve + chat * 0.8, 1);
 
     this.hands.forEach((h, i) => {
       const x = i ? 1 : -1;
       const f = i ? Math.max(push, both) : both;
       const rest = 0.62 - this.folded * 0.34;
-      h.position.set(x * (0.34 - f * 0.12 + cheer * 0.18), 0.1 + (i ? knock * 0.13 : 0) + cheer * 1.25 + bounce - this.folded * 0.1, rest + f * 0.55 - cheer * 0.45);
+      h.position.set(x * (0.34 - f * 0.12 + cheer * 0.18), 0.1 + (i ? knock * 0.13 + tap : 0) + cheer * 1.25 + bounce - this.folded * 0.1, rest + f * 0.55 - cheer * 0.45);
       const arm = this.arms[i]!;
       const s = new THREE.Vector3(x * 0.4, 0.3 + this.body.position.y, this.body.rotation.x * 0.3);
       const e = new THREE.Vector3(x * 0.52, (s.y + h.position.y) / 2 - 0.13 + cheer * 0.1, (s.z + h.position.z) / 2);
@@ -259,6 +273,11 @@ export class Person {
   }
 }
 
+const FACES: Record<Mood, [smile: number, brow: number, lids: number, slump: number, jitter: number, tilt: number]> = {
+  calm: [0, 0, 0, 0, 0, 0], focused: [-0.25, 0.35, 0.22, 0.15, 0, 0], happy: [1, -0.25, 0, 0, 0, 0.1], talkative: [0.7, -0.2, 0, 0, 0.2, -0.12],
+  sad: [-1, -0.8, 0.35, 0.8, 0, 0.15], angry: [-0.9, 1, 0.12, 0.2, 0.5, 0], nervous: [-0.45, -0.7, 0, 0.25, 1, 0], frustrated: [-0.7, 0.6, 0.15, 0.35, 0.7, -0.1],
+  fidgety: [-0.1, -0.1, 0, 0, 1, 0.1], tired: [-0.3, -0.35, 0.62, 0.9, 0, 0.2], strange: [0.5, -0.5, 0, 0, 0.6, 0.75],
+};
 const UP = new THREE.Vector3(0, 1, 0);
 const dir = new THREE.Vector3();
 function link(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {

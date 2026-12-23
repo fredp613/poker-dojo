@@ -19,6 +19,22 @@ Heads-up cash, 100 big blinds deep. Every deal is played twice with seats swappe
 | Five-Card Omaha | 5 v 3 | 300 | 15 ± 29 | Not yet |
 | Omaha Hi-Lo | 5 v 3 | 300 | 74 ± 28 | Yes |
 
+## With moods on
+
+The same matches, with both players also carrying the feelings of a random opponent after a rough or lucky hour (`npm run calibrate -- nlhe 1500 moods`).
+
+| Game | Levels | Deals | Result | Proven? |
+| --- | --- | ---: | ---: | --- |
+| No-Limit Hold'em | 2 v 1 | 1,500 | 81 ± 10 | Yes |
+| No-Limit Hold'em | 3 v 2 | 1,500 | 184 ± 23 | Yes |
+| No-Limit Hold'em | 4 v 3 | 1,500 | 32 ± 15 * | Yes |
+| No-Limit Hold'em | 5 v 4 | 2,500 | 24 ± 15 | Not yet |
+| No-Limit Hold'em | 5 v 3 | 2,500 | 33 ± 10 | Yes |
+
+\* Measured before the effect of moods on levels 4 and 5 was reduced. At full strength it had wiped out level 5's lead over level 4 (0 ± 17). The other games have not been measured with moods.
+
+## Notes
+
 The gap between levels 3 and 4 is the smallest. The Omaha games need several thousand deals to settle, because pots are large and each decision takes longer to work out.
 
 The ratings shown beside each level (800 to 2000) are anchors for the player's Elo. They set the order and spacing, and were not fitted to these results.

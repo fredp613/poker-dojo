@@ -1,5 +1,6 @@
-import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { AdminKey } from '../auth/invites';
+import type { Character } from '../core/mind';
 import type { Replay } from '../core/replay';
 
 /** One schema, two homes: sql.js inside the browser (GitHub Pages) and better-sqlite3 behind Express. */
@@ -92,6 +93,14 @@ export const saves = sqliteTable('saves', {
   savedAt: integer('saved_at').notNull(),
   state: text('state', { mode: 'json' }).$type<unknown>().notNull(),
 });
+
+/** Everyone at the table, you included ('you'): personality, experience and record, one JSON object each. */
+export const characters = sqliteTable('characters', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  id: text('id').notNull(),
+  data: text('data', { mode: 'json' }).$type<Character>().notNull(),
+  updatedAt: integer('updated_at').notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.id] })]);
 
 export interface DecisionRecord {
   /** Which action of the hand this was. Missing on hands played before replays existed. */

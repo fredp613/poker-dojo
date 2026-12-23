@@ -1,5 +1,6 @@
 import type { Card } from '../cards';
 import { type Action, type GameState, legal } from '../engine';
+import { FLAT, type Tone } from '../mind';
 import type { Rng } from '../rng';
 import { complete, deadCards, liveDeck } from './ranges';
 import { drawPolicy } from './draws';
@@ -36,16 +37,22 @@ const BUDGET: Record<number, SolveOptions> = {
   5: { heroHands: 22, foeHands: 70, iterations: 110, narrow: 1 },
 };
 
-/** Decide for the player to act. `view` must come from viewFor(): it holds no hidden cards. */
-export function decide(view: GameState, rng: Rng): Action {
+/**
+ * Decide for the player to act. `view` must come from viewFor(): it holds no hidden cards.
+ * `tone` is how the player feels; FLAT gives their normal game.
+ */
+export function decide(view: GameState, rng: Rng, tone: Tone = FLAT): Action {
   const me = view.toAct;
   const seat = view.seats[me]!;
   const level = seat.bot?.level ?? 3;
-  const style = STYLE[(seat.bot?.style as Style) ?? 'steady'] ?? STYLE.steady;
+  const base = STYLE[(seat.bot?.style as Style) ?? 'steady'] ?? STYLE.steady;
+  const style = { enter: base.enter + tone.enter, push: base.push + tone.push, noise: tone.noise };
   if (view.phase === 'draw') return { type: 'draw', discard: chooseDiscard(view, me, level, rng) };
   const L = legal(view);
   if (level >= 4) {
     const s = solve(view, me, rng, BUDGET[level]);
+    // Feelings bend the solved values a little: an angry player overrates raising, a worried one overrates folding.
+    if (tone !== FLAT) for (const a of s.actions) a.ev += (a.type === 'raise' ? tone.push : a.type === 'fold' && !L.canCheck ? tone.enter : 0) * 0.35 * L.pot;
     const top = Math.max(...s.actions.map((a) => a.ev));
     // Purify: drop rare lines and any that clearly lose chips, then mix what is left.
     const slack = 0.03 * L.pot + 0.1 * view.stakes.bb;
@@ -55,7 +62,9 @@ export function decide(view: GameState, rng: Rng): Action {
       let x = rng.next() * pool.reduce((t, a) => t + a.freq, 0);
       act = pool.find((a) => (x -= a.freq) <= 0) ?? pool[0]!;
     }
-    if (level === 4 && rng.next() < 0.06) act = s.actions[rng.int(s.actions.length)]!;
+    // A random move costs strong players far more than a misread, so mood adds only a few of them.
+    const slip = (level === 4 ? 0.06 : 0) + tone.noise * 0.2;
+    if (slip > 0 && rng.next() < slip) act = s.actions[rng.int(s.actions.length)]!;
     if (act.type === 'fold' && L.canCheck) return { type: 'check' };
     return act.type === 'raise' ? { type: 'raise', to: act.to } : { type: act.type };
   }
@@ -63,11 +72,11 @@ export function decide(view: GameState, rng: Rng): Action {
 }
 
 /** Levels 1–3: estimate equity, compare with pot odds, add human-sized error. */
-function simple(view: GameState, me: number, level: number, style: { enter: number; push: number }, rng: Rng): Action {
+function simple(view: GameState, me: number, level: number, style: { enter: number; push: number; noise: number }, rng: Rng): Action {
   const L = legal(view);
   const v = variantOf(view);
   const foes = view.seats.filter((s) => s.id !== me && !s.folded && !s.out).length;
-  const noise = [0, 0.16, 0.09, 0.05][level]!;
+  const noise = [0, 0.16, 0.09, 0.05][level]! + style.noise;
   const eq = estimateEquity(view, me, rng, level >= 3 ? 1 : 0, level >= 3 ? 60 : 30) + noise * rng.gauss();
   const fair = 1 / (foes + 1);
   const odds = L.toCall / (L.pot + L.toCall);

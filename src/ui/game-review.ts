@@ -14,7 +14,7 @@ import { hintSheet } from './hint-sheet';
 import { rack } from './rack';
 import { gradeMark } from './review';
 import { lookSheet, roomStyle } from './look';
-import { badge, badgeText, placePlate, settleStage, signalOf } from './signals';
+import { badge, badgeText, clearOfHand, placeBet, placePlate, settleStage, signalOf } from './signals';
 import { createStage, type Look } from './stage';
 import { miniCard, ordinal } from './table-screen';
 
@@ -191,11 +191,10 @@ export class HandPlayer {
     for (const [id, p] of this.labels) {
       const spot = this.show.spot(id);
       placePlate(st, spot, p.el, this.felt.clientWidth);
-      const b = st.project(st.layout.bet(spot));
-      p.bet.style.transform = `translate(${b.x}px, ${b.y + 15}px) translate(-50%, 0)`;
+      placeBet(st, spot, p.bet);
     }
     const pot = st.project(st.layout.pot);
-    this.pot.style.transform = `translate(${pot.x}px, ${pot.y + 14}px) translate(-50%, 0)`;
+    this.pot.style.transform = `translate(${pot.x}px, ${clearOfHand(st, pot.y + 14)}px) translate(-50%, 0)`;
   }
 
   private onEvent(e: GameEvent) {

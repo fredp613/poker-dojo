@@ -40,6 +40,8 @@ export const ICONS = {
   invite: P('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 8l9 6 9-6"/>'),
   close: P('<path d="M6 6l12 12M18 6L6 18"/>'),
   back: P('<path d="M15 5l-7 7 7 7"/>'),
+  slim: P('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 16h16"/><path d="M9 8l3 3 3-3"/>'),
+  full: P('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 11h16"/><path d="M9 17.500l3-3 3 3"/>'),
   more: P('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
   lock: P('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   key: P('<circle cx="8" cy="14" r="4"/><path d="M11 11l9-8M16 7l3 3"/>'),

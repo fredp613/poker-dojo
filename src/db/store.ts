@@ -1,6 +1,7 @@
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import type { AdminKey } from '../auth/invites';
+import type { Character } from '../core/mind';
 import { START_RATING } from '../core/rating';
 import { MIGRATIONS } from './migrations';
 import * as t from './schema';
@@ -111,11 +112,20 @@ export class Store {
   clearSave(userId: string) {
     this.db.delete(t.saves).where(eq(t.saves.userId, userId)).run();
   }
+  characters(userId: string) {
+    return (this.db.select({ data: t.characters.data }).from(t.characters).where(eq(t.characters.userId, userId)).all() as { data: Character }[]).map((r) => r.data);
+  }
+  saveCharacters(userId: string, list: Character[], updatedAt: number) {
+    this.db.transaction((tx) => {
+      for (const data of list) tx.insert(t.characters).values({ userId, id: data.id, data, updatedAt }).onConflictDoUpdate({ target: [t.characters.userId, t.characters.id], set: { data, updatedAt } }).run();
+    });
+  }
   /** Start again: history and ratings go, the account stays. */
   resetProgress(userId: string) {
     this.db.transaction((tx) => {
       tx.delete(t.hands).where(eq(t.hands.userId, userId)).run();
       tx.delete(t.sessions).where(eq(t.sessions.userId, userId)).run();
+      tx.delete(t.characters).where(eq(t.characters.userId, userId)).run();
       tx.delete(t.saves).where(eq(t.saves.userId, userId)).run();
       tx.update(t.profiles).set({ tournamentRating: START_RATING, cashRating: START_RATING, peakRating: START_RATING, tournamentGames: 0, cashGames: 0, coachId: 'mabel' }).where(and(eq(t.profiles.userId, userId))).run();
     });

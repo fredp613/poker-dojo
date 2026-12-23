@@ -1,5 +1,5 @@
 /* Offline play. Pages come from the network when possible; versioned files and CDN libraries come from the cache. */
-const CACHE = 'poker-dojo-v1';
+const CACHE = 'poker-dojo-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

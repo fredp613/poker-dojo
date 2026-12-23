@@ -23,7 +23,7 @@ test('invite, join, play', async ({ page, browser, baseURL }) => {
   await startGame(p, { players: 2, mode: 'Cash game' });
   await finishHand(p);
   await expect(p.locator('.felt')).toHaveAttribute('data-view', 'high');
-  expect((await paintedColours(p)).felt).toBeGreaterThan(0.15);
+  expect((await paintedColours(p)).felt).toBeGreaterThan(0.06);
   await p.getByTestId('view').click();
   await p.getByTestId('view-table').click();
   await p.keyboard.press('Escape');

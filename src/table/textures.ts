@@ -76,6 +76,42 @@ export function feltTexture(w: number, h: number, d: Design): HTMLCanvasElement 
       x.stroke();
     }
   }
+  if (d.pattern === 'fans') {
+    x.lineWidth = w / 330;
+    const s = w / 9;
+    for (let j = -1; j < h / (s * 0.5) + 1; j++) for (let i = -1; i < 11; i++) for (const k of [1, 0.74, 0.48, 0.22]) {
+      x.beginPath();
+      x.arc((i + (j % 2 ? 0.5 : 0)) * s, j * s * 0.5 + s * 0.5, s * 0.5 * k, Math.PI, 0);
+      x.stroke();
+    }
+  }
+  if (d.pattern === 'rings') {
+    const s = w / 5;
+    ['rgba(247,187,51,.20)', 'rgba(60,25,8,.18)', 'rgba(253,240,213,.16)', 'rgba(60,25,8,.16)'].forEach((c2, k) => {
+      x.fillStyle = c2;
+      for (let j = 0; j < h / s + 1; j++) for (let i = 0; i < 6; i++) {
+        x.beginPath();
+        x.arc((i + (j % 2) / 2) * s, j * s, s * (0.48 - k * 0.12), 0, 7);
+        x.fill();
+      }
+    });
+  }
+  if (d.pattern === 'pinstripe') {
+    x.fillStyle = 'rgba(245,240,230,.10)';
+    for (let i = 0; i < 40; i++) x.fillRect((i * w) / 40, 0, w / 420, h);
+  }
+  if (d.pattern === 'spray') {
+    let q = 11;
+    const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    for (const [cx, cy, c2] of [[0.2, 0.2, '255,134,183'], [0.82, 0.72, '102,226,229'], [0.75, 0.16, '185,240,115'], [0.18, 0.8, '255,151,99']] as const) for (let i = 0; i < 900; i++) {
+      const a = rnd() * 7;
+      const dist = rnd() ** 1.7 * w * 0.2;
+      x.fillStyle = `rgba(${c2},${0.35 * (1 - dist / (w * 0.2))})`;
+      x.beginPath();
+      x.arc(cx * w + Math.cos(a) * dist, cy * h + Math.sin(a) * dist, 1 + rnd() * 3.5, 0, 7);
+      x.fill();
+    }
+  }
   const img = x.getImageData(0, 0, w, h);
   let s = 7;
   for (let i = 0; i < img.data.length; i += 4) {

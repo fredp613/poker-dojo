@@ -13,13 +13,18 @@ import { PACE, standingHelp } from '../app/settings';
 import { Show } from '../table/show';
 import { confirmSheet, face, h, icon, sheet, toast } from './dom';
 import { hintSheet } from './hint-sheet';
+import { characterOf, growAll, keepCharacters, mindsOf, whim } from '../app/minds';
+import { afterHand, type Mind, outcome, tableTalk, toneOf } from '../core/mind';
+import { chatty, type Cue, line } from '../core/talk';
+import { MOOD_INFO, moodMark, playerSheet } from './player-sheet';
+import { progressBar } from './progress';
 import { rack } from './rack';
 import { gradeMark, handReview } from './review';
 import { settingsForm } from './settings';
 import { play, setSound } from './sound';
 import { createStage, type Look } from './stage';
 import { lookSheet, roomStyle } from './look';
-import { badge, badgeText, facing, placePlate, settleStage, signalOf } from './signals';
+import { badge, badgeText, clearOfHand, facing, placeBet, placePlate, settleStage, signalOf } from './signals';
 import type { Signal } from '../table/looks';
 import { beginReplay } from '../core/replay';
 import { endingScreen } from './ending';
@@ -27,6 +32,7 @@ import { endingScreen } from './ending';
 interface Plate {
   el: HTMLElement;
   stack: HTMLElement;
+  mood: HTMLElement;
   note: HTMLElement;
   betEl: HTMLElement;
   chips: number;
@@ -47,6 +53,12 @@ export class TableScreen {
   private say = h('p', { class: 'sr', 'aria-live': 'polite', 'data-testid': 'say' });
   private cardsText = h('p', { class: 'sr', 'data-testid': 'cards' });
   private viewBtn = h('button', { class: 'pill', 'data-testid': 'view', onclick: () => this.pickLook() }, 'View');
+  private panelBtn = h('button', { class: 'round', 'data-testid': 'panel', onclick: () => this.setPanel(this.app.settings.panel === 'slim' ? 'full' : 'slim') });
+  private moodBtn = h('button', { class: 'my-mood', 'data-testid': 'my-mood', 'aria-haspopup': 'dialog', onclick: () => this.meet(this.g.hero) });
+  private peekBtn = h('button', { class: 'peek', 'data-testid': 'peek', 'aria-label': 'Look at your cards', hidden: true }, h('span', null, 'Hold to look'));
+  private looking = false;
+  private recentTalk: string[] = [];
+  private quietUntil = 0;
   private news = h('p', { class: 'news', 'data-testid': 'news' });
   private look: Look;
   private bar = rack();
@@ -77,13 +89,15 @@ export class TableScreen {
       h('header', { class: 'tbar' },
         h('button', { class: 'round', 'aria-label': 'Leave the table', 'data-testid': 'leave', onclick: () => this.leave() }, icon('back')),
         h('div', { class: 'tinfo' }, this.title, this.sub),
-        this.viewBtn,
+        this.viewBtn, this.panelBtn,
         h('button', { class: 'round', 'aria-label': 'Table settings and rules', onclick: () => this.menu() }, icon('more'))),
       this.felt, this.dock);
     this.felt.append(this.over);
-    this.over.append(this.potEl);
+    this.over.append(this.potEl, this.peekBtn);
+    this.peekable();
+    this.paintPanel();
     const sized = v.structure !== 'FL';
-    this.dock.append(this.news, this.bar.el, this.readout, this.hand, h('div', { class: `slot ${sized ? 'tall' : app.settings.suggest ? 'mid' : ''}` }, this.coachLine, this.controls), this.say, this.cardsText);
+    this.dock.append(this.news, h('div', { class: 'odds' }, this.bar.el, this.readout), this.hand, h('div', { class: `slot ${sized ? 'tall' : app.settings.suggest ? 'mid' : ''}` }, this.coachLine, this.controls), this.say, this.cardsText);
     this.observer = new ResizeObserver(() => this.resize());
     setSound(app.settings.sound);
   }
@@ -106,10 +120,13 @@ export class TableScreen {
 
   private async mount(): Promise<void> {
     roomStyle(this.el, this.look.design);
-    const stage = await createStage(this.app.settings, this.look).catch((e) => {
+    const bar = progressBar('Setting up the table');
+    this.felt.append(bar.el);
+    const stage = await createStage(this.app.settings, this.look, bar.set).catch((e) => {
       console.error(e);
       return null;
     });
+    bar.el.remove();
     if (!stage) {
       this.felt.prepend(h('p', { class: 'problem' }, 'The table could not be drawn. Check that WebGL is on in your browser and that you are online for the first load.'));
       return;
@@ -120,7 +137,156 @@ export class TableScreen {
     stage.setBack(this.app.settings.back);
     this.show = new Show(stage, () => this.g, { on: (e) => this.onEvent(e), layout: () => this.place() });
     this.show.speed = this.speed();
+    this.show.covered = this.hidden();
     this.resize(true);
+  }
+
+  // --- The panel --------------------------------------------------------------------------
+  private setPanel(p: 'full' | 'slim') {
+    this.app.set('panel', p);
+    this.paintPanel();
+    if (this.g.toAct === this.g.hero && this.g.phase === 'bet' && this.pending) this.betControls(legal(this.g));
+    if (this.lastOdds && this.pending) this.showOdds(this.lastOdds);
+  }
+  private paintPanel() {
+    const slim = this.app.settings.panel === 'slim';
+    this.dock.classList.toggle('slim', slim);
+    this.panelBtn.replaceChildren(icon(slim ? 'full' : 'slim'));
+    this.panelBtn.setAttribute('aria-label', slim ? 'Show the full panel' : 'Show the minimal panel');
+  }
+
+  // --- Lifting your cards ----------------------------------------------------------------
+  /** Your cards are face down unless you must choose which to swap, or the hand is over. */
+  private hidden() {
+    const g = this.g;
+    return this.app.settings.peek && g.phase !== 'done' && g.phase !== 'over' && !(g.phase === 'draw' && g.toAct === g.hero);
+  }
+  private peekable() {
+    const b = this.peekBtn;
+    let from = 0;
+    const lift = (x: number, ms = 0) => {
+      this.looking = x > 0.3;
+      b.classList.toggle('up', this.looking);
+      this.show?.peek(x, ms);
+      this.paintHand();
+    };
+    b.addEventListener('pointerdown', (e) => {
+      from = e.clientY;
+      b.setPointerCapture(e.pointerId);
+      lift(0.62, 130);
+    });
+    b.addEventListener('pointermove', (e) => {
+      if (b.hasPointerCapture(e.pointerId) && Math.abs(from - e.clientY) > 6) lift(Math.max(0, Math.min(1, 0.62 + (from - e.clientY) / 90)));
+    });
+    const drop = () => lift(0, 170);
+    b.addEventListener('lostpointercapture', drop);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    b.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+        e.preventDefault();
+        lift(this.looking ? 0 : 1, 170);
+      }
+    });
+    b.addEventListener('blur', drop);
+  }
+  /** Keep the cards, the lift area over them and the hand's name in step. */
+  private paintPeek() {
+    const on = this.hidden() && this.me.hole.length > 0 && !this.me.folded;
+    this.show?.cover(this.hidden());
+    this.peekBtn.hidden = !on;
+    if (on && this.show) {
+      const at = this.show.heroSpots();
+      const w = this.show.stage.heroWidth;
+      const x0 = at[0]!.x - w / 2;
+      const x1 = at.at(-1)!.x + w / 2;
+      this.peekBtn.style.cssText = `width:${x1 - x0}px;height:${w * 1.4}px;transform:translate(${x0}px, ${at[0]!.y - w * 0.7}px)`;
+    }
+  }
+
+  // --- Feelings and talk -------------------------------------------------------------------
+  private get minds(): Mind[] {
+    return mindsOf(this.app, this.saved);
+  }
+  private paintMoods() {
+    const on = this.app.settings.moods;
+    for (const s of this.g.seats) {
+      const m = this.minds[s.id]!;
+      const p = this.plates.get(s.id)!;
+      p.mood.replaceChildren(...(on && !s.out ? [moodMark(m.mood)] : []));
+      if (s.id !== this.g.hero) this.show?.stage.mood(this.show.spot(s.id), on ? m.mood : null);
+    }
+    const mine = this.minds[this.g.hero]!;
+    this.moodBtn.hidden = !on;
+    this.moodBtn.replaceChildren(moodMark(mine.mood), MOOD_INFO[mine.mood].name);
+    this.moodBtn.setAttribute('aria-label', `You look ${MOOD_INFO[mine.mood].name.toLowerCase()}. Open your card`);
+  }
+  private meet(seat: number) {
+    if (!this.app.settings.moods) return toast('Turn on moods in the settings to see how players feel');
+    playerSheet(this.app, this.saved, seat, this.minds, {
+      changed: () => {
+        this.paintMoods();
+        this.persist();
+      },
+      said: (id, cue) => this.speak(id, cue, true),
+    });
+  }
+  /** Maybe say something. `sure` skips the dice. */
+  private speak(seat: number, cue: Cue, sure = false) {
+    const S = this.app.settings;
+    const s = this.g.seats[seat];
+    if (!S.moods || !S.trash || this.rushing || !s || seat === this.g.hero || (s.out && !sure) || (!sure && performance.now() < this.quietUntil)) return;
+    const mood = this.minds[seat]!.mood;
+    if (!sure && whim.next() > chatty(characterOf(this.app, s.avatar).traits, mood, cue)) return;
+    const text = line(cue, mood, whim, this.recentTalk);
+    this.recentTalk = [text, ...this.recentTalk].slice(0, 14);
+    this.quietUntil = performance.now() + 5200;
+    this.bubble(seat, text);
+  }
+  private bubble(seat: number, text: string) {
+    this.over.querySelectorAll('.bubble').forEach((x) => x.remove());
+    const st = this.show?.stage;
+    if (!st || this.dead) return;
+    const el = h('div', { class: 'bubble', 'data-testid': 'bubble' }, text);
+    this.over.append(el);
+    const a = st.plate(this.show!.spot(seat));
+    const w = el.offsetWidth;
+    const W = this.felt.clientWidth;
+    const x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, a.x));
+    el.style.setProperty('--nib', `${Math.max(-w / 2 + 14, Math.min(w / 2 - 14, a.x - x))}px`);
+    el.style.left = `${x - w / 2}px`;
+    el.style.top = `${Math.max(st.people ? 66 : 34, a.y + (st.people ? 8 : 36))}px`;
+    this.say.textContent = `${this.g.seats[seat]!.name} says: ${text}`;
+    const life = 1900 + text.length * 45;
+    setTimeout(() => el.classList.add('off'), life);
+    setTimeout(() => el.remove(), life + 320);
+  }
+  /** Called once per finished hand: everyone reacts, then maybe somebody has something to say. */
+  private react() {
+    if (!this.app.settings.moods) return;
+    const g = this.g;
+    const minds = this.minds;
+    const out = g.seats.map((s) => outcome(g, s.id));
+    for (const s of g.seats) if (s.total > 0 || s.stack > 0) {
+      const c = characterOf(this.app, s.avatar);
+      afterHand(minds[s.id]!, c, out[s.id]!, whim);
+      c.hands++;
+      c.bestPot = Math.max(c.bestPot, Math.round(out[s.id]!.potBb * 10) / 10);
+    }
+    const pair = (id: number) => ({ m: minds[id]!, ch: characterOf(this.app, g.seats[id]!.avatar) });
+    tableTalk(g.seats.filter((s) => s.id !== g.hero && !s.out).map((s) => pair(s.id)), pair(g.hero));
+    void keepCharacters(this.app, g.seats.map((s) => s.avatar)).catch(() => {});
+    this.paintMoods();
+
+    const mine = out[g.hero]!;
+    const beaten = g.seats.filter((s) => s.id !== g.hero && !s.out && out[s.id]!.badBeat)[0];
+    const by = [...g.seats].filter((s) => s.id !== g.hero && !s.out).sort((a, b) => Math.abs(out[b.id]!.swing) - Math.abs(out[a.id]!.swing));
+    if (beaten) return this.speak(beaten.id, 'badbeat');
+    const top = by[0];
+    if (!top) return;
+    const x = out[top.id]!;
+    if (mine.swing < -0.25 && x.won) return this.speak(top.id, 'heroLost');
+    if (mine.swing > 0.25) return this.speak(top.id, x.swing < -0.2 ? 'lose' : 'heroWon');
+    this.speak(top.id, x.won ? (x.swing > 0.5 ? 'bigwin' : 'win') : 'lose');
   }
 
   private speed() {
@@ -169,12 +335,13 @@ export class TableScreen {
     for (const s of this.g.seats) {
       const stack = h('span', { class: 'stack' });
       const note = h('span', { class: 'note' });
-      const el = h('div', { class: `plate ${s.id === this.g.hero ? 'hero' : ''}`, 'data-testid': `seat-${s.id}` },
-        s.id === this.g.hero ? null : face(s.avatar), h('div', { class: 'who' }, h('span', { class: 'name' }, s.name), stack), note);
+      const mood = h('span', { class: 'mood-at' });
+      const el = h('button', { class: `plate ${s.id === this.g.hero ? 'hero' : ''}`, 'data-testid': `seat-${s.id}`, 'aria-haspopup': 'dialog', onclick: () => this.meet(s.id) },
+        s.id === this.g.hero ? null : face(s.avatar), h('span', { class: 'who' }, h('span', { class: 'name' }, s.name, mood), stack), note);
       const betEl = h('div', { class: 'bet-label', hidden: true });
       this.over.append(betEl);
       if (s.id !== this.g.hero) this.over.append(el);
-      this.plates.set(s.id, { el, stack, note, betEl, chips: s.stack, bet: 0 });
+      this.plates.set(s.id, { el, stack, mood, note, betEl, chips: s.stack, bet: 0 });
     }
   }
 
@@ -184,14 +351,15 @@ export class TableScreen {
     this.felt.dataset.view = this.look.view;
     this.felt.classList.toggle('people', st.people);
     settleStage(st, this.g);
+    this.paintMoods();
+    this.paintPeek();
     for (const [id, p] of this.plates) {
       const spot = this.show.spot(id);
       if (id !== this.g.hero) placePlate(st, spot, p.el, this.felt.clientWidth);
-      const b = st.project(st.layout.bet(spot));
-      p.betEl.style.transform = `translate(${b.x}px, ${b.y + 15}px) translate(-50%, 0)`;
+      placeBet(st, spot, p.betEl);
     }
     const pot = st.project(st.layout.pot);
-    this.potEl.style.transform = `translate(${pot.x}px, ${pot.y + 14}px) translate(-50%, 0)`;
+    this.potEl.style.transform = `translate(${pot.x}px, ${clearOfHand(st, pot.y + 14)}px) translate(-50%, 0)`;
     this.discardButtons();
   }
 
@@ -205,6 +373,7 @@ export class TableScreen {
       this.mark(s.id);
     }
     if (this.show) settleStage(this.show.stage, g);
+    this.paintPeek();
     this.potShown = g.phase === 'done' || g.phase === 'over' ? 0 : potTotal(g) - g.seats.reduce((a, s) => a + s.bet, 0);
     this.paint();
   }
@@ -243,9 +412,14 @@ export class TableScreen {
       const left = g.handsPerLevel - ((Math.max(1, g.handNo) - 1) % g.handsPerLevel) - 1;
       this.sub.textContent = `${stakes}. ${left === 0 ? 'Up next hand' : `Up in ${left + 1} hands`}`;
     } else this.sub.textContent = stakes;
-    const mine = this.me.folded || !this.me.hole.length ? '' : describeHand(v, this.me.hole, g.board);
-    this.hand.replaceChildren(h('span', { class: `made ${mine.length > 28 ? 'long' : ''}`, 'data-testid': 'made' }, this.me.folded && g.handNo > 0 && g.phase !== 'done' ? 'Folded' : mine), h('span', { class: 'stack', 'data-testid': 'my-stack' }, this.fmt(this.plates.get(g.hero)!.chips)));
+    this.paintHand();
     this.cardsText.textContent = `Your cards: ${this.me.hole.map(cardLabel).join(', ') || 'none'}. Board: ${g.board.map(cardLabel).join(', ') || 'none'}.`;
+  }
+  private paintHand() {
+    const g = this.g;
+    const secret = this.hidden() && !this.looking && !this.me.folded && this.me.hole.length > 0;
+    const mine = this.me.folded || !this.me.hole.length ? '' : secret ? 'Cards face down' : describeHand(VARIANTS[g.variant], this.me.hole, g.board);
+    this.hand.replaceChildren(h('span', { class: `made ${mine.length > 28 ? 'long' : ''}`, 'data-testid': 'made' }, this.me.folded && g.handNo > 0 && g.phase !== 'done' ? 'Folded' : mine), this.moodBtn, h('span', { class: 'stack', 'data-testid': 'my-stack' }, this.fmt(this.plates.get(g.hero)!.chips)));
   }
 
   private onEvent(e: GameEvent) {
@@ -283,6 +457,7 @@ export class TableScreen {
         this.news.replaceChildren(`${name} `, h('b', { class: `w-${kind}` }, `${name === 'You' ? verb.replace(/^is /, 'are ').replace(/s( to)?$/, '$1') : verb}${e.amount ? ` ${this.fmt(e.to)}` : ''}`));
         play(e.type === 'fold' ? 'fold' : e.type === 'check' ? 'check' : 'chips');
         this.say.textContent = `${name}: ${what.toLowerCase()}${e.amount ? ` ${this.fmt(e.to)}` : ''}`;
+        this.speak(e.seat, e.allIn ? 'allin' : e.type === 'raise' ? 'raise' : e.type === 'fold' ? 'fold' : 'idle');
         break;
       }
       case 'discard':
@@ -347,7 +522,7 @@ export class TableScreen {
       const began = performance.now();
       let a: Action;
       try {
-        a = await this.app.brain.decide(viewFor(g, g.toAct));
+        a = await this.app.brain.decide(viewFor(g, g.toAct), this.app.settings.moods ? toneOf(this.minds[g.toAct]!) : undefined);
       } catch (e) {
         console.error(e);
         a = g.phase === 'draw' ? { type: 'draw', discard: [] } : legal(g).canCheck ? { type: 'check' } : { type: 'fold' };
@@ -443,6 +618,7 @@ export class TableScreen {
   private showOdds(o: Odds) {
     const S = this.app.settings;
     if (S.showWin) this.bar.set(o.equity, 0, S.showPrice ? o.need : 0);
+    if (S.panel === 'slim') return this.readout.replaceChildren(h('button', { class: 'link', 'aria-label': 'Your odds in detail', onclick: () => this.oddsSheet() }, `${pct(o.win)} win${S.showPrice && o.need > 0 ? `, need ${pct(o.need)}` : ''}`));
     const bits: (string | Node)[] = [];
     if (S.showWin) bits.push(h('b', null, `${pct(o.win)} win`), o.tie > 0.005 ? `, ${pct(o.tie)} ${VARIANTS[this.g.variant].hiLo ? 'split' : 'tie'}` : '');
     if (S.showPrice && o.need > 0) bits.push(bits.length ? '. ' : '', `Need ${pct(o.need)} to call`);
@@ -492,10 +668,30 @@ export class TableScreen {
           label();
         });
         const at = (f: number) => g.currentBet + f * (L.pot + L.toCall);
+        if (this.app.settings.panel === 'slim') {
+          const box = h('input', { type: 'text', inputmode: 'numeric', value: String(to), 'aria-label': 'Amount', 'data-testid': 'amount-box' }) as HTMLInputElement;
+          const put = (x: number, show = true) => {
+            set(x);
+            if (show) box.value = String(to);
+          };
+          box.addEventListener('focus', () => box.select());
+          box.addEventListener('input', () => {
+            const x = Number(box.value.replace(/\D/g, ''));
+            if (x) put(x, false);
+          });
+          box.addEventListener('blur', () => put(to));
+          box.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') box.blur();
+          });
+          const nudge = (d: number) => put(to + d * Math.max(g.stakes.bb, Math.round((L.pot + L.toCall) / 8 / unit) * unit));
+          kids.push(h('div', { class: 'presets' }, tip, h('div', { class: 'stepper' }, h('button', { 'aria-label': 'Less', onclick: () => nudge(-1) }, '−'), box, h('button', { 'aria-label': 'More', 'data-testid': 'more', onclick: () => nudge(1) }, '+')),
+            h('button', { class: 'chip-btn max', 'data-testid': 'allin', onclick: () => put(L.maxTo) }, 'Max')));
+          placed = true;
+        }
         const presets: [string, string, number][] = [['½', 'Half pot', at(0.5)], ['¾', 'Three quarters of the pot', at(0.75)], ['Pot', 'Pot', at(1)]];
-        const row = h('div', { class: 'presets' }, tip, presets.filter(([, , x]) => x < L.maxTo || v.structure === 'PL').map(([t, name, x]) => h('button', { class: 'chip-btn', 'aria-label': name, onclick: () => set(x) }, t)),
+        const row = placed ? null : h('div', { class: 'presets' }, tip, presets.filter(([, , x]) => x < L.maxTo || v.structure === 'PL').map(([t, name, x]) => h('button', { class: 'chip-btn', 'aria-label': name, onclick: () => set(x) }, t)),
           v.structure === 'NL' ? h('button', { class: 'chip-btn', 'data-testid': 'allin', onclick: () => set(L.maxTo) }, 'All in') : null);
-        kids.push(h('div', { class: 'sizer' }, range, row));
+        if (!placed) kids.push(h('div', { class: 'sizer' }, range, row));
         placed = true;
       }
       label();
@@ -612,6 +808,7 @@ export class TableScreen {
       this.saved.closed = g.handNo;
       const row = closeHand(this.saved, records, this.handBb || g.stakes.bb);
       void this.app.api.addHand(row).catch(() => toast('This hand could not be saved.'));
+      this.react();
     }
     this.lastRecords = records;
     this.persist();
@@ -650,10 +847,11 @@ export class TableScreen {
     await this.app.api.addSession(end.session);
     await this.app.patch(end.profile);
     await this.app.api.clearSave();
+    const gained = this.app.settings.moods ? growAll(this.app, this.saved, end.session.accuracy) : 0;
     this.app.save = null;
     this.app.sessions.unshift({ ...end.session, userId: this.app.me.id });
     this.destroy();
-    this.el.replaceWith(endingScreen(this.app, this.saved, end));
+    this.el.replaceWith(endingScreen(this.app, this.saved, end, gained));
   }
 
   private leave() {
@@ -685,7 +883,7 @@ export class TableScreen {
 
   private menu() {
     const v = VARIANTS[this.g.variant];
-    const deck = this.app.settings.deck;
+    const { deck, cardSize, design } = this.app.settings;
     sheet('Table', [h('h3', null, `How ${v.name} works`), h('ul', { class: 'rules' }, v.rules.map((r) => h('li', null, r))), settingsForm(this.app, true)], {
       onClose: () => {
         const S = this.app.settings;
@@ -694,7 +892,19 @@ export class TableScreen {
           this.show.speed = this.speed();
           this.show.stage.setBack(S.back);
         }
+        this.paintPanel();
+        if (design !== S.design) {
+          this.look.design = S.design;
+          roomStyle(this.el, S.design);
+        }
         if (deck !== S.deck) void this.rebuild();
+        else if (this.show && (design !== S.design || cardSize !== S.cardSize)) {
+          this.show.stage.setDesign(this.look.design);
+          this.show.stage.setCardSize(S.cardSize);
+          this.resize(true);
+        }
+        this.paintMoods();
+        this.syncText();
         if (this.g.toAct === this.g.hero && this.g.phase === 'bet') {
           this.betControls(legal(this.g));
           if (this.lastOdds) this.showOdds(this.lastOdds);

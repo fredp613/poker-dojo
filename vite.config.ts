@@ -14,6 +14,9 @@ const asset = (p: string, file: string) => ({
   integrity: `sha384-${createHash('sha384').update(readFileSync(`node_modules/${p}/${file}`)).digest('base64')}`,
 });
 
+/** Headline fonts for the themes, loaded when a theme is chosen. */
+const THEME_FONTS = [['Limelight', 'limelight', 'latin-400.css'], ['Shrikhand', 'shrikhand', 'latin-400.css'], ['Cinzel', 'cinzel', 'latin-700.css'], ['Special Elite', 'special-elite', 'latin-400.css'], ['Playfair Display SC', 'playfair-display-sc', 'latin-700.css']] as const;
+
 function cdn(): Plugin {
   const three = asset('three', 'build/three.module.js');
   const core = asset('three', 'build/three.core.js');
@@ -37,7 +40,10 @@ export default defineConfig(({ command }) => ({
   // End-to-end tests use a throwaway root. It goes to dist-e2e and can never reach the real build.
   resolve: process.env.E2E ? { alias: [{ find: /^.*\/config\/root-trust\.json$/, replacement: resolve('tests/e2e/test-trust.json') }] } : {},
   plugins: [cdn(), devFonts()],
-  define: { __SQL_JS__: command === 'build' ? JSON.stringify({ js: asset('sql.js', 'dist/sql-wasm.js'), wasm: asset('sql.js', 'dist/sql-wasm.wasm') }) : 'null' },
+  define: {
+    __THEME_FONTS__: command === 'build' ? JSON.stringify(Object.fromEntries(THEME_FONTS.map(([family, pkg, file]) => [family, asset(`@fontsource/${pkg}`, file)]))) : 'null',
+    __SQL_JS__: command === 'build' ? JSON.stringify({ js: asset('sql.js', 'dist/sql-wasm.js'), wasm: asset('sql.js', 'dist/sql-wasm.wasm') }) : 'null',
+  },
   build: { target: 'es2022', rollupOptions: { external: command === 'build' ? ['three', 'sql.js', /^sql\.js\//] : [] } },
   worker: { format: 'es' },
   test: {

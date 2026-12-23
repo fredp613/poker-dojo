@@ -1,7 +1,8 @@
 name: Deploy
 
 # Pushing to production publishes the site after a short sanity check.
-# The full test suite runs on main (see test.yml), so promote commits that are green there.
+# The full test suite runs on main (test.yml). It opens a pull request into production, and the
+# owner's approval merges it and starts this (release.yml).
 on:
   push:
     branches: [production]

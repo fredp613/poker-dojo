@@ -35,6 +35,7 @@ describe('API', () => {
     expect((await request(app).get('/api/me')).body).toEqual({ me: null });
     for (const p of ['snapshot', 'hands', 'invites']) await request(app).get(`/api/${p}`).expect(401);
     await request(app).put('/api/save').set(H).send({ state: 1 }).expect(401);
+    await request(app).put('/api/characters').set(H).send({ list: [] }).expect(401);
   });
   it('blocks writes without the same-site header', async () => {
     const { app } = make();
@@ -56,6 +57,9 @@ describe('API', () => {
     await a.patch('/api/profile').set(H).send({ cashRating: 1111, userId: 'someone-else' }).expect(200);
     const r = await a.get('/api/snapshot').expect(200);
     expect(r.body).toMatchObject({ save: { hello: 1 }, profile: { cashRating: 1111 }, sessions: [] });
+    const you = { v: 1, id: 'you', traits: { o: 0, c: 0, e: 0, a: 0, n: 0 }, xp: 3, games: 1, wins: 0, hands: 9, bestPot: 4 };
+    await a.put('/api/characters').set(H).send({ list: [{ ...you, extra: 'x' }, { ...you, id: 'bad', xp: -5 }, null] }).expect(200);
+    expect((await a.get('/api/snapshot')).body.characters).toEqual([you]);
     await a.delete('/api/save').set(H).expect(200);
     expect((await a.get('/api/snapshot')).body.save).toBeNull();
   });

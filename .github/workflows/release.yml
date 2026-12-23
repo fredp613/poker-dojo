@@ -1,0 +1,38 @@
+name: Release
+
+# When the repository owner approves the release pull request (main into production), merge it and publish.
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  merge:
+    # Anyone can review a public repository, so only the owner's approval of the newest commit counts.
+    if: >-
+      github.event.review.state == 'approved' &&
+      github.event.review.user.login == github.repository_owner &&
+      github.event.review.commit_id == github.event.pull_request.head.sha &&
+      github.event.pull_request.base.ref == 'production' &&
+      github.event.pull_request.head.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write, pull-requests: write, actions: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: The full tests must be green on this commit
+        run: |
+          run=$(gh run list -R "$REPO" --workflow test.yml --commit "$SHA" --event push --limit 1 --json databaseId -q '.[0].databaseId')
+          test -n "$run"
+          gh api "repos/$REPO/actions/runs/$run/jobs" -q '.jobs[] | select(.name == "test") | .conclusion' | grep -qx success
+      - name: Merge
+        run: gh pr merge "$PR" -R "$REPO" --merge --match-head-commit "$SHA"
+      # A merge made by a workflow does not start other workflows, so start the deploy here.
+      - name: Publish
+        run: gh workflow run deploy.yml -R "$REPO" --ref production

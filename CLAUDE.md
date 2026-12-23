@@ -6,7 +6,7 @@ Poker practice app. Read `README.md` for features and `docs/architecture.md` for
 
 - `npm run typecheck`, `npm test`, `npm run test:e2e`. The full suite also runs on GitHub for `main` and pull requests into it.
 - `npm run test:sanity` is the short pre-deploy check. Keep it under a minute.
-- `main` does not deploy. Publish with `git push origin main:production`, only when asked and only from a commit that is green on `main`.
+- `main` does not deploy. When its full tests pass, a workflow opens a pull request into `production`; the owner's approval merges and publishes it. Never push to `production`, and never approve or merge that pull request for them.
 - `npx vitest run tests/unit/engine.test.ts` for one file.
 - Install with `npm install --legacy-peer-deps` (drizzle-orm lists optional peers that conflict).
 
@@ -18,6 +18,9 @@ Poker practice app. Read `README.md` for features and `docs/architecture.md` for
 - All SQL goes in `src/db/store.ts` and must work on both drivers. After editing `schema.ts`, run `npm run db:generate` and commit `drizzle/` and `src/db/migrations.ts`. Never edit a released migration.
 - Scores from `eval.ts` are "higher wins" for every game, including low ones.
 - Changing `src/core/ai`? Run `npm run calibrate` and update `docs/calibration.md`. Level order must hold.
+- Moods reach the bots only as a `Tone` from `toneOf()`. After changing `src/core/mind.ts`, check level order with `npm run calibrate -- nlhe 1500 moods`.
+- Colours: use the variables, never a fixed colour, or a theme will break. `tests/e2e/style.spec.ts` checks contrast in all six.
+- Decks and characters show invented people only. No real athletes, clubs, leagues or logos.
 - Text goes through `h()` as text nodes. Do not use `innerHTML` with anything a person typed.
 - A new CDN library needs an entry in `vite.config.ts` (URL, hash, external) and in the service worker rules if it is not on jsDelivr.
 
