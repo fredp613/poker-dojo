@@ -1,6 +1,6 @@
 name: Full tests
 
-# The long suite: every game, 2D and 3D, accounts, offline, accessibility, Express. Does not deploy.
+# The long suite: every game and view, accounts, offline, accessibility, Express. Does not deploy.
 on:
   push:
     branches: [main]

@@ -24,7 +24,7 @@ export interface ShowHooks {
 
 /**
  * Turns engine events into movement. It knows nothing about pixels or polygons: it moves
- * poses, and whichever stage is mounted (2D or 3D) draws them.
+ * poses, and the stage draws them.
  */
 export class Show {
   private cards = new Map<string, CardThing>();

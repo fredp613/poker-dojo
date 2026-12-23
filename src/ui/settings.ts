@@ -1,5 +1,6 @@
 import type { App } from '../app/app';
 import type { Settings } from '../app/settings';
+import { designChoices, viewChoices } from './look';
 import { choice, confirmSheet, h, toast, toggle } from './dom';
 
 /** Shared by the settings screen and the in-game sheet. */
@@ -8,17 +9,18 @@ export function settingsForm(app: App, inGame = false): HTMLElement {
   const t = (k: keyof Settings, label: string, help = '') => toggle(label, help, S[k] as boolean, (v) => app.set(k, v as never));
   return h('div', { class: 'settings' },
     h('section', null, h('h3', null, 'Live help'),
-      t('showWin', 'Win percentage and chip tray', 'Lowers rating gains by a quarter.'),
+      t('showWin', 'Win percentage and chip tray', 'Rating gains are about a fifth smaller while this is on.'),
       t('showPrice', 'Price to call', 'The share of the pot you need to break even.'),
       t('showOuts', 'Outs', 'Cards that would put you ahead.'),
       t('showFinish', 'Chances of each hand', 'How often you end with a pair, a flush and so on.'),
       t('readRanges', 'Read the betting', 'On: odds use hands that fit the action. Off: random hands.')),
     h('section', null, h('h3', null, 'Coaching'),
-      t('hints', 'Hint button', 'Each hint lowers your rating gain for that game.'),
+      t('suggest', 'Show the coach’s pick on every turn', 'One tap plays it. Rating gains are about a third smaller while this is on.'),
+      t('hints', 'Coach button', 'Opens the full reasoning. If the pick above is off, each use lowers your rating gain a little.'),
       t('coachTalk', 'Comment on my plays'),
       t('revealFolded', 'Show folded hands after each hand')),
     h('section', null, h('h3', null, 'Table'),
-      choice('View', [{ value: '2d', label: '2D' }, { value: '3d', label: '3D' }], S.view, (v) => app.set('view', v)),
+      inGame ? null : [h('p', { class: 'fine' }, 'Your default table. You can also try others during a game.'), viewChoices(S.view, (v) => app.set('view', v)), designChoices(S.design, (d) => app.set('design', d))],
       choice('Card faces', [{ value: 'big', label: 'Large' }, { value: 'four', label: 'Four colours' }, { value: 'classic', label: 'Classic' }], S.deck, (v) => app.set('deck', v)),
       choice('Card backs', [{ value: 0, label: 'Plum' }, { value: 1, label: 'Red' }, { value: 2, label: 'Teal' }], S.back, (v) => app.set('back', v)),
       choice('Pace', [{ value: 'relaxed', label: 'Relaxed' }, { value: 'normal', label: 'Normal' }, { value: 'quick', label: 'Quick' }, { value: 'instant', label: 'Instant' }], S.pace, (v) => app.set('pace', v)),

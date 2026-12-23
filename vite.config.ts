@@ -17,12 +17,11 @@ const asset = (p: string, file: string) => ({
 function cdn(): Plugin {
   const three = asset('three', 'build/three.module.js');
   const core = asset('three', 'build/three.core.js');
-  const pixi = asset('pixi.js', 'dist/pixi.min.mjs');
   const fonts = [asset('@fontsource-variable/rokkitt', 'index.css'), asset('@fontsource-variable/instrument-sans', 'index.css')];
   return {
     name: 'cdn', apply: 'build',
     transformIndexHtml: () => [
-      { tag: 'script', attrs: { type: 'importmap' }, injectTo: 'head-prepend', children: JSON.stringify({ imports: { three: three.url, 'pixi.js': pixi.url }, integrity: Object.fromEntries([three, core, pixi].map((a) => [a.url, a.integrity])) }) },
+      { tag: 'script', attrs: { type: 'importmap' }, injectTo: 'head-prepend', children: JSON.stringify({ imports: { three: three.url }, integrity: Object.fromEntries([three, core].map((a) => [a.url, a.integrity])) }) },
       { tag: 'link', attrs: { rel: 'preconnect', href: 'https://cdn.jsdelivr.net', crossorigin: '' }, injectTo: 'head' },
       ...fonts.map((f) => ({ tag: 'link', attrs: { rel: 'stylesheet', href: f.url, integrity: f.integrity, crossorigin: 'anonymous' }, injectTo: 'head' as const })),
     ],
@@ -39,7 +38,7 @@ export default defineConfig(({ command }) => ({
   resolve: process.env.E2E ? { alias: [{ find: /^.*\/config\/root-trust\.json$/, replacement: resolve('tests/e2e/test-trust.json') }] } : {},
   plugins: [cdn(), devFonts()],
   define: { __SQL_JS__: command === 'build' ? JSON.stringify({ js: asset('sql.js', 'dist/sql-wasm.js'), wasm: asset('sql.js', 'dist/sql-wasm.wasm') }) : 'null' },
-  build: { target: 'es2022', rollupOptions: { external: command === 'build' ? ['three', 'pixi.js', 'sql.js', /^sql\.js\//] : [] } },
+  build: { target: 'es2022', rollupOptions: { external: command === 'build' ? ['three', 'sql.js', /^sql\.js\//] : [] } },
   worker: { format: 'es' },
   test: {
     include: ['tests/unit/**/*.test.ts', 'tests/server/**/*.test.ts'],

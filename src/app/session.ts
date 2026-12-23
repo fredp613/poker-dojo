@@ -9,6 +9,7 @@ import type { Replay } from '../core/replay';
 import type { Rng } from '../core/rng';
 import { describeHand, type VariantId, VARIANTS } from '../core/variants';
 import type { DecisionRecord, Hand, Profile, Session } from '../db/schema';
+import type { DesignId, ViewId } from '../table/looks';
 import { OPPONENTS } from './opponents';
 
 export interface Setup {
@@ -47,6 +48,8 @@ export interface SavedGame {
   /** The current hand so far: enough to replay it, and the grades already worked out. */
   replay?: Replay;
   records?: DecisionRecord[];
+  /** Camera and table design picked during this game, when different from the default. */
+  look?: { view: ViewId; design: DesignId };
 }
 
 const uid = () => crypto.randomUUID();
@@ -122,7 +125,8 @@ export function resultText(g: GameState): string {
     return `${who} ${money(g, amount)}${contested ? ` with ${lower(describeHand(v, s.hole, g.board))}` : ''}`;
   }).join('. ');
 }
-const lower = (s: string) => (s ? s[0]!.toLowerCase() + s.slice(1) : s);
+/** "Pair of nines" reads better mid-sentence as "pair of nines", but "T-9-7-5-4 low" must keep its T. */
+const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
 
 export const money = (g: { mode: Mode }, n: number) => (g.mode === 'cash' ? `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-CA')}` : n.toLocaleString('en-CA'));
 

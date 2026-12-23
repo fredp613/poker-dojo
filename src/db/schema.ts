@@ -1,14 +1,18 @@
 import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import type { AdminKey } from '../auth/invites';
 import type { Replay } from '../core/replay';
 
 /** One schema, two homes: sql.js inside the browser (GitHub Pages) and better-sqlite3 behind Express. */
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
   username: text('username').notNull().unique(),
-  role: text('role', { enum: ['root', 'player'] }).notNull(),
+  role: text('role', { enum: ['root', 'admin', 'player'] }).notNull(),
   passwordHash: text('password_hash'),
   passwordSalt: text('password_salt'),
   inviteId: text('invite_id'),
+  /** The invitation that made this account an admin, and the admin's locked signing key. */
+  adminInviteId: text('admin_invite_id'),
+  adminKey: text('admin_key', { mode: 'json' }).$type<AdminKey>(),
   createdAt: integer('created_at').notNull(),
 });
 
@@ -25,6 +29,8 @@ export const passkeys = sqliteTable('passkeys', {
 export const invites = sqliteTable('invites', {
   id: text('id').primaryKey(),
   note: text('note').notNull(),
+  role: text('role', { enum: ['player', 'admin'] }).notNull().default('player'),
+  createdBy: text('created_by'),
   createdAt: integer('created_at').notNull(),
   expiresAt: integer('expires_at').notNull(),
   redeemedAt: integer('redeemed_at'),

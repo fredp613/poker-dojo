@@ -71,39 +71,148 @@ export const isUnlocked = (c: Coach, peak: number) => peak >= c.unlock;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const pick = (a: string[], n: number) => a[Math.abs(n) % a.length]!;
 
+export interface Reason {
+  title: string;
+  text: string;
+}
+
+export interface Alternative {
+  line: Line;
+  title: string;
+  text: string;
+  /** Average cost compared with the best play, in chips. */
+  cost: number;
+}
+
 export interface Hint {
   opener: string;
   advice: string;
-  why: string;
+  /** One sentence for when there is no time to read the rest. */
+  short: string;
+  reasons: Reason[];
+  alternative: Alternative | null;
   lines: Line[];
   showEv: boolean;
   showMix: boolean;
 }
 
-/** Turn numbers into a sentence. Every claim here comes from the analysis, never from flavour text. */
-export function hint(c: Coach, a: Analysis, variant: VariantId, turn: number): Hint {
+const chipsIn = (a: Analysis, l: Line) => (l.action.type === 'raise' ? l.action.to! : l.action.type === 'call' ? a.facts.toCall : 0);
+/** "Raise to 60 (50% pot)" as a button would say it: "Raise to $60". Card names in draw games are left alone. */
+export const dress = (label: string, fmt: (n: number) => string, keepNote = true) =>
+  (keepNote ? label : label.replace(/ \(.*\)/, '')).replace(/^(Bet|Raise to|Call|All in \() ?(\d+)/, (_, w: string, n: string) => `${w}${w.endsWith('(') ? '' : ' '}${fmt(Number(n))}`);
+const list = (x: string[]) => (x.length < 2 ? (x[0] ?? '') : `${x.slice(0, -1).join(', ')} and ${x.at(-1)}`);
+
+/**
+ * A play that risks more than the best one yet stays defensible: it gives up little on average,
+ * or a balanced player would sometimes choose it. Null when nothing qualifies.
+ */
+export function riskier(a: Analysis, bb: number, fmt: (n: number) => string): Alternative | null {
   const best = a.lines[a.best]!;
-  const parts: string[] = [];
+  const cost = (l: Line) => Math.max(0, best.ev - l.ev);
   if (a.kind === 'draw') {
-    parts.push(best.action.discard!.length ? `That draw wins about ${pct(a.equity)} of the time here.` : `You are already good enough: about ${pct(a.equity)} to win.`);
-  } else {
-    if (a.need > 0) {
-      parts.push(c.sees.odds
-        ? `Calling costs ${pct(a.need)} of the final pot and you hold about ${pct(a.equity)} of it.`
-        : a.equity > a.need ? 'You have enough of the pot to carry on.' : 'You do not win often enough to pay for this.');
-      if (best.action.type === 'fold' && a.equity > a.need) parts.push('The raw odds look close, but this hand is hard to play well later.');
-    } else if (c.sees.odds) parts.push(`You hold about ${pct(a.equity)} of this pot.`);
-    if (best.action.type === 'raise') parts.push(a.equity > 0.55 ? 'You are ahead often enough to want more chips in.' : 'Betting can win it now, and you still have chances when called.');
-    if (best.action.type === 'check') parts.push('Betting mostly folds out hands you beat.');
-    if (a.bubble > 1.15 && c.rank >= 6) parts.push(`With the prizes this close, losing chips hurts ${a.bubble.toFixed(1)} times as much as winning them helps.`);
+    // More cards swapped means more left to luck.
+    const l = a.lines.find((x) => x !== best && x.action.discard!.length > best.action.discard!.length && cost(x) < 0.07 * a.pot);
+    return l ? { line: l, cost: cost(l), title: dress(l.label, fmt, false), text: `This leaves more to luck. It wins about ${pct(cost(l) / Math.max(1, a.pot))} less often than the best swap, but it can turn into a bigger hand.` } : null;
   }
-  if (a.made && c.rank <= 3) parts.push(`You have: ${a.made.toLowerCase()}.`);
-  if (VARIANTS[variant].hiLo) parts.push('Look for hands that can win both halves.');
-  return { opener: pick(c.voice.open, turn), advice: best.label, why: parts.join(' '), lines: a.lines.slice(0, a.kind === 'draw' ? 4 : 6), showEv: c.sees.ev, showMix: c.sees.mix };
+  const pool = a.lines.filter((l) => l !== best && chipsIn(a, l) > chipsIn(a, best) && (cost(l) <= Math.max(0.12 * a.pot, 0.35 * bb) || (l.freq > 0.12 && cost(l) < 0.2 * a.pot)));
+  const l = pool.sort((x, y) => cost(x) - cost(y))[0];
+  if (!l) return null;
+  const parts: string[] = [];
+  if (l.action.type === 'raise') {
+    if (l.folds !== undefined && l.folds > 0.12) parts.push(`They fold about ${pct(l.folds)} of the time, and you win the pot at once.`);
+    else parts.push('It builds a bigger pot for the times you win.');
+    if (l.called !== undefined) parts.push(l.called < 0.45 ? `The risk: when they do not fold, you hold only about ${pct(l.called)} of a pot that has grown.` : `When they do not fold, you still hold about ${pct(l.called)}, but more of your stack is at stake.`);
+  } else if (best.action.type === 'fold') {
+    parts.push(`You are ${a.need > a.equity ? 'a little short of the price' : 'close to the price'}: you need ${pct(a.need)} and hold about ${pct(a.equity)}.`);
+    parts.push(a.facts.outs ? `It pays off when one of your ${a.facts.outs} outs lands, or when they are bluffing.` : 'It pays off when they are bluffing more than usual.');
+  }
+  parts.push(cost(l) < 0.05 * bb ? 'On average it is nearly as good as the best play, with bigger swings.' : `On average it gives up about ${fmt(Math.max(1, Math.round(cost(l))))} compared with the best play.`);
+  return { line: l, cost: cost(l), title: dress(l.label, fmt, false), text: parts.join(' ') };
 }
 
-export function reaction(c: Coach, j: Judgement, a: Analysis, turn: number): string {
+/** Turn the numbers into an argument. Every claim comes from the analysis, never from flavour text. */
+export function hint(c: Coach, a: Analysis, variant: VariantId, turn: number, bb: number, fmt: (n: number) => string = String): Hint {
+  const best = a.lines[a.best]!;
+  const plain = (l: Line) => dress(l.label, fmt, false);
+  const f = a.facts;
+  const V = VARIANTS[variant];
+  const t = best.action.type;
+  const reasons: Reason[] = [];
+  const say = (title: string, ...parts: (string | false | null | undefined)[]) => {
+    const text = parts.filter(Boolean).join(' ');
+    if (text) reasons.push({ title, text });
+  };
+  const gap = a.equity - a.need;
+  let short: string;
+
+  if (a.kind === 'draw') {
+    const n = best.action.discard!.length;
+    short = n ? `Swapping ${n === 1 ? 'one card' : `${n} cards`} wins about ${pct(a.equity)} of the time.` : `You are already good enough: about ${pct(a.equity)} to win.`;
+    say('Your hand', a.made && `You hold ${a.made[0]!.toLowerCase()}${a.made.slice(1)}.`, n ? 'The cards you keep give you the most ways to finish ahead.' : 'Swapping anything makes the hand worse more often than better.');
+    const second = a.lines.find((l) => l !== best);
+    say('Next best', second && `${second.label} wins about ${pct(second.ev / Math.max(1, a.pot))}, against ${pct(a.equity)} for this.`);
+  } else {
+    const fair = 1 / (f.players + 1);
+    short = f.toCall > 0
+      ? gap >= 0 ? `You need ${pct(a.need)} and hold about ${pct(a.equity)}.` : `You need ${pct(a.need)} but hold only about ${pct(a.equity)}.`
+      : `You hold about ${pct(a.equity)} of this pot.`;
+
+    say('Your hand',
+      a.made ? `You have ${/^[A-Z][a-z]/.test(a.made) ? a.made[0]!.toLowerCase() + a.made.slice(1) : a.made}.` : null,
+      `Against ${f.players === 1 ? 'one opponent' : `${f.players} opponents`} an even share would be ${pct(fair)}. You have about ${pct(a.equity)}, so you are ${a.equity > fair * 1.25 ? 'well ahead of average' : a.equity > fair * 0.9 ? 'about average' : 'behind'}.`,
+      f.outs > 0 && f.streetsLeft > 0 && `${f.outs} ${f.outs === 1 ? 'card puts' : 'cards put'} you in front, and one comes next about ${pct(f.hit)} of the time.`,
+      V.hiLo && 'Remember that the low half counts too: hands that can win both halves are worth the most.');
+
+    if (f.toCall > 0) {
+      const spare = Math.round(Math.abs(gap) * 100);
+      say('The price',
+        `It costs ${fmt(f.toCall)} to win a pot of ${fmt(f.pot)}, so a call breaks even if you win ${pct(a.need)} of the time.`,
+        gap >= 0 ? `You have ${spare} ${spare === 1 ? 'point' : 'points'} to spare.` : `You are ${spare} ${spare === 1 ? 'point' : 'points'} short.`,
+        t === 'fold' && gap > 0 && 'That looks like enough, but weak hands like this lose more on later bets than the odds show.');
+    }
+
+    const reads = f.foes.slice().sort((x, y) => x.top - y.top).slice(0, 2);
+    say('What they may have', ...reads.map((r) => {
+      const strength = r.top < 0.12 ? 'a very strong range' : r.top < 0.3 ? 'a strong range' : r.top < 0.6 ? 'a middling range' : 'almost anything';
+      return `${r.name} ${r.did}. That fits ${strength}, about the top ${pct(r.top)} of hands${r.likely.length ? `, most often ${list(r.likely.map((l) => `${l.name} (${pct(l.p)})`))}` : ''}.${r.ahead !== undefined ? ` They are ahead of you now about ${pct(r.ahead)} of the time.` : ''}`;
+    }));
+
+    say('The situation',
+      f.behind > 0 && t !== 'fold' && `${f.behind === 1 ? 'One player still acts' : `${f.behind} players still act`} after you, so leave room for a raise.`,
+      f.behind === 0 && f.lastToAct && f.streetsLeft > 0 && 'You act last on later streets, which makes every hand easier to play.',
+      !f.lastToAct && f.streetsLeft > 0 && V.family !== 'stud' && 'You act before others on later streets, so marginal hands are harder to play well.',
+      f.spr < 1.5 && f.spr > 0 ? 'Little is left behind compared with the pot, so you are close to committed.' : f.spr > 8 && f.streetsLeft > 0 && 'Stacks are deep, so one pair rarely wants a huge pot.',
+      a.bubble > 1.15 && `With the prizes this close, losing chips hurts ${a.bubble.toFixed(1)} times as much as winning them helps.`);
+
+    if (t === 'raise') {
+      say('What the bet does',
+        best.folds !== undefined && `They fold about ${pct(best.folds)} of the time, and you take ${fmt(f.pot)} at once.`,
+        best.called !== undefined && (best.called > 0.55 ? `When they continue you are still the favourite, with about ${pct(best.called)}. This is a bet for value.` : best.called > 0.4 ? `When they continue you have about ${pct(best.called)}, so you win both ways: folds now, and a fair share later.` : `When they continue you have only about ${pct(best.called)}. This works because of the folds, so be ready to give up.`));
+    }
+
+    const others = a.lines.filter((l) => l !== best).sort((x, y) => y.ev - x.ev);
+    const why = (l: Line): string | null => {
+      const less = fmt(Math.max(1, Math.round(best.ev - l.ev)));
+      if (best.ev - l.ev < 0.05 * bb) return `${plain(l)} is almost as good.`;
+      switch (l.action.type) {
+        case 'fold': return `Folding gives up a hand worth about ${fmt(Math.max(1, Math.round(best.ev)))} on average.`;
+        case 'check': return `Checking makes about ${less} less: ${a.equity > 0.55 ? 'worse hands see the next card for free' : 'it never wins the pot right now'}.`;
+        case 'call': return `Calling makes about ${less} less: ${t === 'fold' ? 'you do not win often enough to pay the price' : 'it lets them draw cheaply and never makes them fold'}.`;
+        default: return `${plain(l)} makes about ${less} less: ${l.called !== undefined && l.called < 0.45 ? `mostly better hands stay in, and you hold only ${pct(l.called)} against them` : t === 'raise' ? (l.action.to! > best.action.to! ? 'the bigger size scares off hands you beat' : 'the smaller size charges them too little') : 'it risks more chips than your edge justifies'}.`;
+      }
+    };
+    const picks = others.filter((l, i) => i === others.findIndex((x) => x.action.type === l.action.type)).slice(0, 3);
+    say('Why not something else', ...picks.map(why));
+  }
+
+  return {
+    opener: pick(c.voice.open, turn), advice: plain(best), short, reasons, alternative: riskier(a, bb, fmt),
+    lines: a.lines.slice(0, a.kind === 'draw' ? 4 : 6), showEv: c.sees.ev, showMix: c.sees.mix,
+  };
+}
+
+export function reaction(c: Coach, j: Judgement, a: Analysis, turn: number, fmt: (n: number) => string = String): string {
   const ok = j.grade === 'best' || j.grade === 'good';
   const line = pick(ok ? c.voice.good : c.voice.bad, turn);
-  return ok || !c.sees.best ? line : `${line} ${a.lines[a.best]!.label} was better.`;
+  return ok || !c.sees.best ? line : `${line} ${dress(a.lines[a.best]!.label, fmt, false)} was better.`;
 }

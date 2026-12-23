@@ -1,4 +1,6 @@
-/** Where an object sits. Units belong to the stage (pixels in 2D, metres-ish in 3D). */
+import type { DesignId, Signal, ViewId } from './looks';
+
+/** Where an object sits, in table units: roughly 30 cm each. */
 export interface Pose {
   x: number;
   y: number;
@@ -8,7 +10,7 @@ export interface Pose {
   rot: number;
   /** 0 = face down, 1 = face up. */
   flip: number;
-  /** Tilt towards the player, radians (3D only). */
+  /** Tilt towards the player, radians. */
   tilt: number;
   s: number;
   a: number;
@@ -55,6 +57,15 @@ export interface Thing {
 
 export interface Stage {
   readonly canvas: HTMLCanvasElement;
+  /** True when players are drawn as people, so name tags need no portrait. */
+  readonly people: boolean;
+  setView(v: ViewId): void;
+  setDesign(d: DesignId): void;
+  /** Who sits where, by portrait id; null leaves the seat empty. Index 0 is the player. */
+  seatPeople(ids: (string | null)[]): void;
+  /** Light up a seat and act out what its player did. `quiet` sets the state without the motion. */
+  signal(spot: number, s: Signal, quiet?: boolean): void;
+  turn(spot: number): void;
   layout: Layout;
   resize(w: number, h: number, seats: number, hole: number): void;
   card(): Thing;

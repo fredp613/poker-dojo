@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { addAuthenticator, asRoot, expect, localCdn, test, TEST_BREAK_GLASS } from './fixtures';
 import { finishHand, quick, startGame } from './play';
 
@@ -62,6 +63,58 @@ test('root invites a friend, who joins on another device with a password and pas
   await p.goto(link);
   await expect(p.getByRole('alert')).toContainText('already been used');
   await device.close();
+});
+
+test('a player becomes an admin, invites someone, and that person joins', async ({ page, browser, baseURL }) => {
+  const make = async (p: Page, who: string, admin = false) => {
+    await p.getByTestId('tab-play').click();
+    await p.getByTestId('tab-invites').click();
+    await p.getByLabel('Who is it for?').fill(who);
+    if (admin) await p.getByText('Admin', { exact: true }).click();
+    const pw = p.getByLabel('Your password');
+    if (await pw.isVisible()) await pw.fill('password');
+    await p.getByTestId('make-invite').click();
+    return { link: await p.getByTestId('invite-link').inputValue(), code: await p.getByTestId('invite-code').innerText() };
+  };
+  const join = async (link: string, code: string, name: string) => {
+    const c = await browser.newContext({ baseURL });
+    const p = await c.newPage();
+    await localCdn(p);
+    await addAuthenticator(p);
+    await p.goto(link);
+    await p.getByLabel('Invitation code').fill(code);
+    await p.getByLabel('Choose a username').fill(name);
+    await p.getByLabel('Choose a password').fill('password');
+    await p.getByRole('button', { name: 'Create account and passkey' }).click();
+    await expect(p.getByRole('heading', { name: 'Pick a game' })).toBeVisible();
+    return p;
+  };
+  await asRoot(page);
+  const first = await make(page, 'Pat');
+  const promo = await make(page, 'Pat again', true);
+  await expect(page.getByTestId('ticket')).toContainText('Admin invitation for Pat again');
+
+  const pat = await join(first.link, first.code, 'pat@example.com');
+  await expect(pat.getByTestId('tab-invites')).toHaveCount(0);
+  await pat.goto(promo.link);
+  await expect(pat.getByRole('heading', { name: 'Become an admin' })).toBeVisible();
+  await pat.getByLabel('Invitation code').fill(promo.code);
+  await pat.getByLabel('Your password').fill('not my password');
+  await pat.getByRole('button', { name: 'Make me an admin' }).click();
+  await expect(pat.getByRole('alert')).toContainText('not the password');
+  await pat.getByLabel('Your password').fill('password');
+  await pat.getByRole('button', { name: 'Make me an admin' }).click();
+  await expect(pat.getByTestId('tab-invites')).toBeVisible();
+
+  // After a reload the signing key is locked again, so the password is asked for once.
+  await pat.reload();
+  const third = await make(pat, 'Lee', true);
+  const lee = await join(third.link, third.code, 'lee');
+  await expect(lee.getByTestId('tab-invites')).toBeVisible();
+  const fourth = await make(lee, 'Kim');
+  const kim = await join(fourth.link, fourth.code, 'kim');
+  await expect(kim.getByTestId('tab-invites')).toHaveCount(0);
+  for (const p of [pat, lee, kim]) await p.context().close();
 });
 
 test('a password manager that leaves out the optional passkey fields still works', async ({ page, browser, baseURL }) => {

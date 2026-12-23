@@ -3,7 +3,9 @@ import { finishHand, paintedColours, quick, startGame, untilMyTurn } from './pla
 
 const GAMES = ['nlhe', 'plo', 'plo8', 'short', 'lhe', 'stud', 'razz', 'plo5', 'draw5', 'td27'];
 
-test('every game plays a full hand on both tables', async ({ page }) => {
+const LOOKS = ['high', 'stand', 'rail', 'seat', 'table'];
+
+test('every game plays a full hand, across all five views', async ({ page }) => {
   test.setTimeout(400_000);
   await asRoot(page);
   await quick(page);
@@ -11,17 +13,67 @@ test('every game plays a full hand on both tables', async ({ page }) => {
     await test.step(game, async () => {
       // Cash, so that losing everything on one hand offers a rebuy instead of ending the game.
       await startGame(page, { game, players: 4, mode: 'Cash game' });
-      if (i % 2) await page.getByTestId('view').click();
-      await expect(page.locator('.felt')).toHaveAttribute('data-view', /[23]d/);
+      const view = LOOKS[i % LOOKS.length]!;
+      await page.getByTestId('view').click();
+      await page.getByTestId(`view-${view}`).click();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.felt')).toHaveAttribute('data-view', view);
+      await expect(page.locator('.felt.people')).toHaveCount(i % 5 > 1 ? 1 : 0);
       await finishHand(page);
       const p = await paintedColours(page);
       expect(p.colours, 'canvas is drawn').toBeGreaterThan(40);
-      expect(p.felt, 'felt is visible').toBeGreaterThan(0.15);
-      await expect(page.getByTestId('readout')).toContainText(/wins? /);
+      expect(p.felt, 'felt is visible').toBeGreaterThan(0.03);
+      await expect(page.getByTestId('news')).toContainText(/wins? /);
       await page.getByTestId('leave').click();
       await page.getByTestId('save-leave').click();
     });
   }
+});
+
+test('view and design can be tried in a game and kept as the default', async ({ page }) => {
+  await asRoot(page);
+  await quick(page);
+  await startGame(page, { players: 3 });
+  await expect(page.locator('.felt')).toHaveAttribute('data-view', 'high');
+  await page.getByTestId('view').click();
+  await expect(page.getByTestId('keep-look')).toBeDisabled();
+  await page.getByTestId('view-table').click();
+  await page.getByTestId('design-ruby').click();
+  await expect(page.locator('.felt')).toHaveAttribute('data-view', 'table');
+  await page.keyboard.press('Escape');
+  // Kept for this game after a reload, but not yet the default.
+  await untilMyTurn(page);
+  await page.waitForTimeout(400);
+  await page.reload();
+  await expect(page.locator('.felt')).toHaveAttribute('data-view', 'table');
+  await page.getByTestId('view').click();
+  await page.getByTestId('keep-look').click();
+  await expect(page.getByTestId('keep-look')).toHaveText('This is your default');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('leave').click();
+  await page.getByTestId('save-leave').click();
+  await startGame(page, { players: 2 });
+  await expect(page.locator('.felt')).toHaveAttribute('data-view', 'table');
+});
+
+test('who raised, called and folded is spelled out', async ({ page }) => {
+  await asRoot(page);
+  await quick(page);
+  await startGame(page, { players: 6, level: 1, mode: 'Cash game' });
+  const seen = new Set<string>();
+  for (let i = 0; i < 60 && seen.size < 3; i++) {
+    await untilMyTurn(page);
+    await expect(page.getByTestId('news')).toHaveText(/\S/);
+    for (const [kind, words] of [['raise', /^(Raise|Bet) \$\d/], ['call', /^Call \$\d/], ['fold', /^Fold$/]] as const) {
+      if (!(await page.locator(`.plate.is-${kind}`).count())) continue;
+      await expect(page.locator(`.plate.is-${kind}`).first()).toBeVisible();
+      await expect(page.locator(`.note.${kind}`).first()).toHaveText(words);
+      seen.add(kind);
+    }
+    await page.getByTestId('call').click();
+    if (await page.getByTestId('skip').isVisible().catch(() => false)) await page.getByTestId('skip').click().catch(() => {});
+  }
+  expect([...seen].sort()).toEqual(['call', 'fold', 'raise']);
 });
 
 test('odds, hint, grading and review', async ({ page }) => {
@@ -35,7 +87,13 @@ test('odds, hint, grading and review', async ({ page }) => {
   await page.keyboard.press('Escape');
   await page.getByTestId('hint').click();
   await expect(page.getByTestId('advice')).toHaveText(/Fold|Check|Call|Bet|Raise|All in/);
-  await page.getByTestId('do-it').click();
+  await expect(page.getByTestId('reasons').locator('dt')).toContainText(['Your hand', 'What they may have', 'Why not something else']);
+  await page.keyboard.press('Escape');
+  // The same pick is on a button beside the bet sizes.
+  const tip = page.getByTestId('suggest');
+  await expect(tip).toBeEnabled();
+  await expect(tip).toHaveText(/Fold|Check|Call|Bet|Raise|All in/);
+  await tip.click();
   await finishHand(page);
   await expect(page.getByTestId('grade').first()).toBeVisible();
   await page.getByTestId('review').click();

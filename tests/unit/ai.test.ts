@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { analyse, judge, odds } from '../../src/core/ai/analysis';
+import { analyse, gatherFacts, judge, odds } from '../../src/core/ai/analysis';
 import { decide, rankDiscards } from '../../src/core/ai/bot';
 import { drawPolicy } from '../../src/core/ai/draws';
 import { solve } from '../../src/core/ai/solver';
 import { parseCards } from '../../src/core/cards';
-import { coachById, COACHES, hint, isUnlocked } from '../../src/core/coaches';
+import { coachById, COACHES, hint, isUnlocked, riskier } from '../../src/core/coaches';
 import { act, type GameState, legal, newGame, startHand, viewFor } from '../../src/core/engine';
 import { Rng } from '../../src/core/rng';
 import { bubbleFactor, icm } from '../../src/core/tournament';
@@ -144,8 +144,61 @@ describe('coaching', () => {
     const g = deal('nlhe', 6, 'AsAh');
     expect(legal(g).toCall).toBe(20);
     const a = analyse(viewFor(g, g.toAct), g.toAct, Rng.fromSeed(2));
-    expect(hint(coachById('mabel'), a, 'nlhe', 0).showEv).toBe(false);
-    expect(hint(coachById('vesna'), a, 'nlhe', 0).showMix).toBe(true);
+    expect(hint(coachById('mabel'), a, 'nlhe', 0, 20).showEv).toBe(false);
+    expect(hint(coachById('vesna'), a, 'nlhe', 0, 20).showMix).toBe(true);
+  });
+});
+
+describe('the coach’s argument', () => {
+  const spots = (variant: VariantId, n: number, seed: number) => {
+    const rng = Rng.fromSeed(seed);
+    const g = newGame({ variant, mode: 'cash', stakes: { sb: 5, bb: 10, ante: 0 }, startingStack: 1000, rng, players: Array.from({ length: n }, (_, i) => ({ name: ['You', 'Dot', 'Gus', 'Bea'][i]!, avatar: '', bot: { level: 3, style: 'loose' } })) });
+    startHand(g);
+    const out = [];
+    while (g.phase === 'bet' || g.phase === 'draw') {
+      const v = viewFor(g, g.toAct);
+      if (g.toAct === 0) out.push(analyse(v, 0, rng, 0.5));
+      act(g, decide(v, rng));
+    }
+    return out;
+  };
+  it('gives a real case in every game, with no broken numbers or raw card codes', () => {
+    let bold = 0;
+    let total = 0;
+    for (const v of VARIANT_LIST) for (let seed = 1; seed <= 5; seed++) for (const a of spots(v.id, 4, seed)) {
+      const t = hint(COACHES[seed % 8]!, a, v.id, seed, 10, (n) => `$${n}`);
+      total++;
+      const text = [t.short, t.advice, ...t.reasons.map((r) => `${r.title}: ${r.text}`), t.alternative?.text ?? ''].join(' ');
+      expect(text, text).not.toMatch(/NaN|undefined|Infinity|null|\$-|  /);
+      if (a.kind === 'bet') {
+        expect(t.reasons.length, text).toBeGreaterThanOrEqual(4);
+        expect(text.length).toBeGreaterThan(350);
+      }
+      if (t.alternative) {
+        bold++;
+        expect(t.alternative.line).not.toBe(a.lines[a.best]);
+        expect(t.alternative.cost).toBeLessThan(0.2 * a.pot + 10);
+      }
+    }
+    expect(total).toBeGreaterThan(60);
+    expect(bold).toBeGreaterThan(5);
+    expect(bold).toBeLessThan(total * 0.8);
+  });
+  it('the alternative always risks more chips than the pick, and is left out when the pick is clear', () => {
+    const line = (label: string, type: 'fold' | 'call' | 'raise', ev: number, to = 0) => ({ label, ev, freq: 0, action: type === 'raise' ? { type, to } : { type } });
+    const base = analyse(viewFor(deal('nlhe', 2, 'JsTs'), deal('nlhe', 2, 'JsTs').toAct), deal('nlhe', 2, 'JsTs').toAct, Rng.fromSeed(1));
+    const close = { ...base, pot: 100, best: 0, lines: [line('Fold', 'fold', 0), line('Call 20', 'call', -3), line('Raise to 90 (50% pot)', 'raise', -40, 90)] };
+    expect(riskier(close as never, 20, String)).toMatchObject({ title: 'Call 20', cost: 3 });
+    expect(riskier({ ...close, lines: [close.lines[0], line('Call 20', 'call', -60), close.lines[2]] } as never, 20, String)).toBeNull();
+    expect(riskier({ ...close, best: 2, lines: [line('Fold', 'fold', 0), line('Call 20', 'call', 30), line('Raise to 90', 'raise', 31, 90)] } as never, 20, String)).toBeNull();
+  });
+  it('reads a raiser as stronger than a caller', () => {
+    const g = deal('nlhe', 3, '9s8s');
+    act(g, { type: 'raise', to: 60 });
+    act(g, { type: 'call' });
+    const f = gatherFacts(viewFor(g, g.toAct), g.toAct, Rng.fromSeed(2)).foes;
+    expect(f).toHaveLength(2);
+    expect(f.find((x) => x.did.includes('strength'))!.top).toBeLessThan(f.find((x) => x.did.includes('called'))!.top);
   });
 });
 

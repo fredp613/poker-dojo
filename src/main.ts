@@ -1,5 +1,5 @@
 import './ui/styles.css';
-import type { Backend, Me } from './app/backend';
+import { type Backend, canInvite, type Me } from './app/backend';
 import { App } from './app/app';
 import { LocalBackend } from './app/local-backend';
 import { ServerBackend } from './app/server-backend';
@@ -7,7 +7,7 @@ import { loadSql } from './app/sql';
 import trust from './config/root-trust.json';
 import { coachesScreen } from './ui/coaches';
 import { h, icon, type ICONS } from './ui/dom';
-import { redeemScreen, rootScreen, signInScreen } from './ui/gate';
+import { redeemScreen, rootScreen, signInScreen, upgradeScreen } from './ui/gate';
 import { forgetKey, invitesScreen } from './ui/invites';
 import { lobbyScreen } from './ui/lobby';
 import { gameReviewScreen, HandPlayer } from './ui/game-review';
@@ -34,7 +34,7 @@ async function enter(me: Me) {
 const TABS: [string, string, keyof typeof ICONS][] = [['play', 'Play', 'play'], ['coaches', 'Coaches', 'coach'], ['stats', 'Stats', 'stats'], ['settings', 'Settings', 'settings']];
 
 function shell(active: string, screen: HTMLElement) {
-  const tabs = app!.me.role === 'root' ? [...TABS, ['invites', 'Invite', 'invite'] as const] : TABS;
+  const tabs = canInvite(app!.me) ? [...TABS, ['invites', 'Invite', 'invite'] as const] : TABS;
   root.replaceChildren(h('div', { class: 'shell' }, h('nav', { class: 'tabs', 'aria-label': 'Main' }, tabs.map(([r, label, i]) => h('a', { href: `#/${r}`, 'aria-current': r === active ? 'page' : undefined, 'data-testid': `tab-${r}` }, icon(i), h('span', null, label)))), screen));
   scrollTo(0, 0);
 }
@@ -50,6 +50,7 @@ function route_() {
     app = null;
     forgetKey();
   }
+  if (name === 'redeem' && rest.length && app && app.me.role !== 'root') return root.replaceChildren(upgradeScreen(api, app.me, rest.join('/'), enter, go));
   if (name === 'redeem') return root.replaceChildren(redeemScreen(api, rest.join('/'), enter, go));
   if (!app) return root.replaceChildren(name === 'root' ? rootScreen(api, enter, go) : signInScreen(api, enter, go));
   switch (name) {
@@ -78,7 +79,7 @@ function route_() {
     case 'settings':
       return shell(name, settingsScreen(app));
     case 'invites':
-      return app.me.role === 'root' ? shell(name, invitesScreen(app)) : go('play');
+      return canInvite(app.me) ? shell(name, invitesScreen(app)) : go('play');
     default:
       return shell('play', lobbyScreen(app));
   }

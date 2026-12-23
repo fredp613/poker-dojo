@@ -1,4 +1,6 @@
-/** Canvas textures shared by both tables. Kept free of PixiJS so 3D never downloads it. */
+/** Canvas textures for the table. */
+import type { Design } from './looks';
+
 export function chipFace(base: string, spot: string, size = 96): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -32,28 +34,57 @@ export function chipFace(base: string, spot: string, size = 96): HTMLCanvasEleme
   return c;
 }
 
-/** Felt with a real weave: tiny random flecks, lit from above the dealer. */
-export function feltTexture(w: number, h: number, scale = 1): HTMLCanvasElement {
+const SUIT_PATHS = [
+  'M50 8c-13 0-22 10-22 21 0 5 2 9 4 12-15-2-26 7-26 20 0 12 9 21 21 21 9 0 16-5 19-12-1 12-5 19-12 24h32c-7-5-11-12-12-24 3 7 10 12 19 12 12 0 21-9 21-21 0-13-11-22-26-20 2-3 4-7 4-12C72 18 63 8 50 8z',
+  'M50 4 86 50 50 96 14 50z',
+  'M50 92C24 70 6 54 6 33 6 18 17 8 30 8c9 0 16 5 20 13C54 13 61 8 70 8c13 0 24 10 24 25 0 21-18 37-44 59z',
+  'M50 6C36 24 8 40 8 60c0 12 9 21 20 21 8 0 14-4 18-10-1 11-5 18-11 23h30c-6-5-10-12-11-23 4 6 10 10 18 10 11 0 20-9 20-21C92 40 64 24 50 6z',
+];
+
+/** Felt with a real weave: lit from above the dealer, with an optional woven pattern. */
+export function feltTexture(w: number, h: number, d: Design): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = Math.ceil(w * scale);
-  c.height = Math.ceil(h * scale);
+  c.width = w;
+  c.height = h;
   const x = c.getContext('2d')!;
-  const g = x.createRadialGradient(c.width / 2, c.height * 0.38, 0, c.width / 2, c.height * 0.42, Math.max(c.width, c.height) * 0.62);
-  g.addColorStop(0, '#2b8a7f');
-  g.addColorStop(0.55, '#1f7068');
-  g.addColorStop(1, '#134b47');
+  const g = x.createRadialGradient(w / 2, h * 0.4, 0, w / 2, h * 0.44, Math.max(w, h) * 0.62);
+  g.addColorStop(0, d.felt[0]);
+  g.addColorStop(0.55, d.felt[1]);
+  g.addColorStop(1, d.felt[2]);
   x.fillStyle = g;
-  x.fillRect(0, 0, c.width, c.height);
-  const img = x.getImageData(0, 0, c.width, c.height);
+  x.fillRect(0, 0, w, h);
+  x.fillStyle = x.strokeStyle = 'rgba(0,0,0,.13)';
+  if (d.pattern === 'suits') {
+    const cell = w / 12;
+    for (let j = 0; j < 14; j++) for (let i = 0; i < 13; i++) {
+      x.save();
+      x.translate((i + (j % 2) / 2) * cell - cell * 0.2, j * cell * 0.9);
+      x.scale(cell / 260, cell / 260);
+      x.fill(new Path2D(SUIT_PATHS[(i + j * 2) % 4]!));
+      x.restore();
+    }
+  }
+  if (d.pattern === 'lattice') {
+    x.lineWidth = w / 260;
+    const s = w / 14;
+    for (let i = -16; i < 32; i++) {
+      x.beginPath();
+      x.moveTo(i * s, 0);
+      x.lineTo(i * s + h, h);
+      x.moveTo(i * s, 0);
+      x.lineTo(i * s - h, h);
+      x.stroke();
+    }
+  }
+  const img = x.getImageData(0, 0, w, h);
   let s = 7;
   for (let i = 0; i < img.data.length; i += 4) {
     s = (s * 16807) % 2147483647;
-    const d = (s % 15) - 7;
-    img.data[i]! += d;
-    img.data[i + 1]! += d;
-    img.data[i + 2]! += d;
+    const k = (s % 15) - 7;
+    img.data[i]! += k;
+    img.data[i + 1]! += k;
+    img.data[i + 2]! += k;
   }
   x.putImageData(img, 0, 0);
   return c;
 }
-

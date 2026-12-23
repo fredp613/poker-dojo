@@ -1,7 +1,7 @@
 {
   "name": "poker-dojo",
   "version": "1.0.0",
-  "description": "Practise ten poker games against AI opponents, with coaches, ratings and 2D or 3D tables.",
+  "description": "Practise ten poker games against AI opponents, with coaches, ratings and 3D tables.",
   "scripts": {
     "dev": "vite",
     "build": "tsx scripts/embed-migrations.ts && vite build",
@@ -33,7 +33,6 @@
     "passport": "^0.7.0",
     "passport-custom": "^1.2.1",
     "passport-local": "^1.0.0",
-    "pixi.js": "^8.24.0",
     "sql.js": "^1.17.0",
     "three": "^0.188.0"
   },

@@ -125,10 +125,17 @@ describe('game review', () => {
     expect(r.grades).toMatchObject({ best: 1, blunder: 1, mistake: 1, inaccuracy: 1 });
     expect(worstGrade(r.hands[1]!)).toBe('blunder');
   });
-  it('3D is the default, moves existing players over once, then respects their choice', () => {
-    expect(withDefaults({}).view).toBe('3d');
-    expect(withDefaults({ view: '2d', sound: false })).toMatchObject({ view: '3d', sound: false });
-    expect(withDefaults({ view: '2d', revision: 2 }).view).toBe('2d');
+  it('moves everyone to the new views once, then respects their choice', () => {
+    expect(withDefaults({})).toMatchObject({ view: 'high', design: 'dojo' });
+    expect(withDefaults({ view: '2d', sound: false })).toMatchObject({ view: 'high', sound: false });
+    expect(withDefaults({ view: '3d', revision: 2 }).view).toBe('high');
+    expect(withDefaults({ view: 'table', revision: 3 }).view).toBe('table');
+  });
+  it('writes hand names into sentences without breaking card letters', () => {
+    const s = createGame({ ...DEFAULT_SETUP, variant: 'razz', players: 2 }, 'Fred', Rng.fromSeed(4));
+    startHand(s.g);
+    while (s.g.phase === 'bet') act(s.g, legal(s.g).canCheck ? { type: 'check' } : { type: 'call' });
+    expect(resultText(s.g)).toMatch(/with ([A-Z0-9](-[A-Z0-9])+ low|pair)/);
   });
 });
 
@@ -169,11 +176,29 @@ describe('storage, on both SQLite engines', async () => {
       return new Store(onDisk(raw));
     },
   };
-  const user: User = { id: 'u', username: 'Fred', role: 'player', passwordHash: 'h', passwordSalt: 's', inviteId: 'i', createdAt: 5 };
+  it('upgrades a database made by the first version without losing anything', async () => {
+    const { MIGRATIONS } = await import('../../src/db/migrations');
+    const raw = new SQL.Database();
+    raw.exec(MIGRATIONS[0]!.sql);
+    raw.exec("PRAGMA user_version = 1; INSERT INTO users VALUES ('u', 'fred@example.com', 'player', 'h', 's', 'i', 5); INSERT INTO invites (id, note, created_at, expires_at) VALUES ('i', 'x', 1, 2); INSERT INTO profiles VALUES ('u', 1111, 2, 1000, 0, 1111, 'teo', '{}');");
+    const file = raw.export();
+    const again = new SQL.Database(file);
+    migrate({ exec: (q) => again.exec(q), version: () => Number(again.exec('PRAGMA user_version')[0]!.values[0]![0]) });
+    const s = new Store(inWasm(again));
+    expect(s.userByName('Fred@example.com')).toMatchObject({ role: 'player', passwordHash: 'h', adminKey: null });
+    expect(s.profile('u').tournamentRating).toBe(1111);
+    expect(s.invite('i')?.role).toBe('player');
+    s.makeAdmin('u', 'i', 9);
+    s.setAdminKey('u', { sealed: { salt: 'a', iv: 'b', data: 'c' }, chain: ['d'] });
+    expect(s.userById('u')).toMatchObject({ role: 'admin', adminInviteId: 'i', adminKey: { chain: ['d'] } });
+  });
+  const user: User = { id: 'u', username: 'Fred', role: 'player', passwordHash: 'h', passwordSalt: 's', inviteId: 'i', adminInviteId: null, adminKey: null, createdAt: 5 };
   for (const [name, open] of Object.entries(engines)) {
     it(name, () => {
       const s = open();
-      s.addInvite({ id: 'i', note: 'x', createdAt: 1, expiresAt: 9 });
+      s.addInvite({ id: 'i', note: 'x', role: 'player', createdBy: 'boss', createdAt: 1, expiresAt: 9 });
+      expect(s.invites('boss')).toHaveLength(1);
+      expect(s.invites('u')).toHaveLength(0);
       s.addUser(user, { id: 'k', userId: 'u', publicKey: 'p', alg: -7, counter: 0, transports: ['internal'], createdAt: 5 });
       expect(s.userByName(' fred ')?.id).toBe('u');
       expect(s.invite('i')).toMatchObject({ redeemedAt: 5, redeemedBy: 'Fred' });

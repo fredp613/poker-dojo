@@ -89,6 +89,30 @@ export async function unlockRoot(breakGlass: string, trust: RootTrust): Promise<
   }
 }
 
+export interface SealedKey {
+  salt: string;
+  iv: string;
+  data: string;
+}
+
+/** Lock a signing key with a secret (an invitation code or a password). */
+export async function sealKey(key: CryptoKey, secret: string): Promise<SealedKey> {
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
+  const wrap = await crypto.subtle.importKey('raw', await pbkdf2(secret, salt, PBKDF2_ROUNDS), 'AES-GCM', false, ['encrypt']);
+  return { salt: toB64u(salt), iv: toB64u(iv), data: toB64u(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrap, await crypto.subtle.exportKey('pkcs8', key))) };
+}
+
+export async function openKey(s: SealedKey, secret: string, extractable = false): Promise<CryptoKey | null> {
+  try {
+    const wrap = await crypto.subtle.importKey('raw', await pbkdf2(secret, fromB64u(s.salt), PBKDF2_ROUNDS), 'AES-GCM', false, ['decrypt']);
+    const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64u(s.iv) }, wrap, fromB64u(s.data));
+    return await crypto.subtle.importKey('pkcs8', raw, EC, extractable, ['sign']);
+  } catch {
+    return null;
+  }
+}
+
 export const signBytes = async (key: CryptoKey, data: Bytes) => toB64u(await crypto.subtle.sign(SIGN, key, data));
 export async function verifyBytes(jwk: JsonWebKey, sig: string, data: Bytes): Promise<boolean> {
   const k = await crypto.subtle.importKey('jwk', jwk, EC, false, ['verify']);

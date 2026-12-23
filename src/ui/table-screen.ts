@@ -2,7 +2,7 @@ import type { Analysis, Odds } from '../core/ai/analysis';
 import { cardLabel, cardToString, RANKS, suitOf, SUIT_GLYPHS } from '../core/cards';
 import { act, type Action, type GameEvent, legal, type Legal, potTotal, reload, startHand, viewFor } from '../core/engine';
 import { CATEGORY_NAMES } from '../core/eval';
-import { coachById, hint, reaction } from '../core/coaches';
+import { coachById, dress, reaction } from '../core/coaches';
 import { judge } from '../core/ai/analysis';
 import { levelAt } from '../core/tournament';
 import { describeHand, VARIANTS } from '../core/variants';
@@ -11,13 +11,16 @@ import type { App } from '../app/app';
 import { closeGame, closeHand, gradeDecision, money, resultText, type SavedGame } from '../app/session';
 import { PACE, standingHelp } from '../app/settings';
 import { Show } from '../table/show';
-import type { Stage } from '../table/pose';
 import { confirmSheet, face, h, icon, sheet, toast } from './dom';
+import { hintSheet } from './hint-sheet';
 import { rack } from './rack';
 import { gradeMark, handReview } from './review';
 import { settingsForm } from './settings';
 import { play, setSound } from './sound';
-import { createStage } from './stage';
+import { createStage, type Look } from './stage';
+import { lookSheet, roomStyle } from './look';
+import { badge, badgeText, facing, placePlate, settleStage, signalOf } from './signals';
+import type { Signal } from '../table/looks';
 import { beginReplay } from '../core/replay';
 import { endingScreen } from './ending';
 
@@ -43,7 +46,9 @@ export class TableScreen {
   private dock = h('section', { class: 'dock', 'aria-label': 'Your turn' });
   private say = h('p', { class: 'sr', 'aria-live': 'polite', 'data-testid': 'say' });
   private cardsText = h('p', { class: 'sr', 'data-testid': 'cards' });
-  private viewBtn = h('button', { class: 'pill', 'data-testid': 'view', onclick: () => void this.switchView() });
+  private viewBtn = h('button', { class: 'pill', 'data-testid': 'view', onclick: () => this.pickLook() }, 'View');
+  private news = h('p', { class: 'news', 'data-testid': 'news' });
+  private look: Look;
   private bar = rack();
   private readout = h('p', { class: 'readout', 'data-testid': 'readout' });
   private hand = h('div', { class: 'me' });
@@ -62,11 +67,11 @@ export class TableScreen {
   private observer: ResizeObserver;
   private askedHint = false;
   private lastRecords: DecisionRecord[] = [];
-  private switching = false;
   private size = '';
 
   constructor(private app: App, private saved: SavedGame) {
     const v = VARIANTS[this.g.variant];
+    this.look = saved.look ?? { view: app.settings.view, design: app.settings.design };
     this.title.textContent = v.name;
     this.el = h('main', { class: 'table-screen' },
       h('header', { class: 'tbar' },
@@ -78,7 +83,7 @@ export class TableScreen {
     this.felt.append(this.over);
     this.over.append(this.potEl);
     const sized = v.structure !== 'FL';
-    this.dock.append(this.bar.el, this.readout, this.hand, h('div', { class: `slot ${sized ? 'tall' : ''}` }, this.coachLine, this.controls), this.say, this.cardsText);
+    this.dock.append(this.news, this.bar.el, this.readout, this.hand, h('div', { class: `slot ${sized ? 'tall' : app.settings.suggest ? 'mid' : ''}` }, this.coachLine, this.controls), this.say, this.cardsText);
     this.observer = new ResizeObserver(() => this.resize());
     setSound(app.settings.sound);
   }
@@ -93,37 +98,28 @@ export class TableScreen {
 
   async start() {
     this.buildPlates();
-    this.switching = true;
     await this.mount();
-    this.switching = false;
     this.observer.observe(this.felt);
     this.syncText();
     void this.loop();
   }
 
   private async mount(): Promise<void> {
-    const kind = this.app.settings.view;
-    let stage: Stage;
-    try {
-      stage = await createStage(kind, this.app.settings.deck);
-    } catch (e) {
+    roomStyle(this.el, this.look.design);
+    const stage = await createStage(this.app.settings, this.look).catch((e) => {
       console.error(e);
-      if (kind === '3d') {
-        toast('The 3D table could not start on this device. Using 2D.');
-        this.app.set('view', '2d');
-        return this.mount();
-      }
+      return null;
+    });
+    if (!stage) {
       this.felt.prepend(h('p', { class: 'problem' }, 'The table could not be drawn. Check that WebGL is on in your browser and that you are online for the first load.'));
       return;
     }
+    if (this.dead) return stage.destroy();
     this.felt.prepend(stage.canvas);
     stage.canvas.setAttribute('aria-hidden', 'true');
-    this.felt.dataset.view = kind;
     stage.setBack(this.app.settings.back);
     this.show = new Show(stage, () => this.g, { on: (e) => this.onEvent(e), layout: () => this.place() });
     this.show.speed = this.speed();
-    this.viewBtn.textContent = kind === '3d' ? '2D' : '3D';
-    this.viewBtn.setAttribute('aria-label', kind === '3d' ? 'Switch to the 2D table' : 'Switch to the 3D table');
     this.resize(true);
   }
 
@@ -132,17 +128,30 @@ export class TableScreen {
     return calm || this.rushing ? 0 : PACE[this.app.settings.pace];
   }
 
-  private async switchView() {
-    if (this.switching) return;
-    this.switching = true;
-    this.app.set('view', this.app.settings.view === '3d' ? '2d' : '3d');
+  private pickLook() {
+    const before = { ...this.look };
+    lookSheet(this.app, this.look, () => {
+      this.saved.look = { ...this.look };
+      this.persist();
+      const st = this.show?.stage;
+      if (!st) return;
+      roomStyle(this.el, this.look.design);
+      if (this.look.design !== before.design) st.setDesign(this.look.design);
+      if (this.look.view !== before.view) {
+        st.setView(this.look.view);
+        this.resize(true);
+        if (this.marked.size) this.show!.markDiscards(this.g.hero, this.marked);
+      }
+      Object.assign(before, this.look);
+    });
+  }
+
+  /** New card faces need a new texture, so the stage is rebuilt. */
+  private async rebuild() {
     this.show?.destroy();
     this.show = null;
-    this.felt.querySelector('canvas')?.remove();
     await this.mount();
     this.syncText();
-    if (this.marked.size) this.show!.markDiscards(this.g.hero, this.marked);
-    this.switching = false;
   }
 
   private resize(force = false) {
@@ -172,13 +181,12 @@ export class TableScreen {
   private place() {
     if (!this.show) return;
     const st = this.show.stage;
+    this.felt.dataset.view = this.look.view;
+    this.felt.classList.toggle('people', st.people);
+    settleStage(st, this.g);
     for (const [id, p] of this.plates) {
       const spot = this.show.spot(id);
-      const a = st.plate(spot);
-      if (id !== this.g.hero) {
-        const x = Math.max(41, Math.min(this.felt.clientWidth - 41, a.x));
-        p.el.style.transform = `translate(${x}px, ${Math.max(30, a.y)}px) translate(-50%, -50%)`;
-      }
+      if (id !== this.g.hero) placePlate(st, spot, p.el, this.felt.clientWidth);
       const b = st.project(st.layout.bet(spot));
       p.betEl.style.transform = `translate(${b.x}px, ${b.y + 15}px) translate(-50%, 0)`;
     }
@@ -194,10 +202,25 @@ export class TableScreen {
       const p = this.plates.get(s.id)!;
       p.chips = s.stack;
       p.bet = s.bet;
-      p.note.textContent = s.out ? `Out, ${ordinal(s.place)}` : s.last;
+      this.mark(s.id);
     }
+    if (this.show) settleStage(this.show.stage, g);
     this.potShown = g.phase === 'done' || g.phase === 'over' ? 0 : potTotal(g) - g.seats.reduce((a, s) => a + s.bet, 0);
     this.paint();
+  }
+
+  /** Bring a seat's badge in line with the engine. */
+  private mark(id: number, pop = false) {
+    const s = this.g.seats[id]!;
+    const p = this.plates.get(id)!;
+    const live = this.g.phase === 'bet' || this.g.phase === 'draw';
+    const kind = signalOf(s, live && s.hole.length > 0);
+    if (s.out) badge(p.note, p.el, 'none', `Out, ${ordinal(s.place)}`, pop);
+    else badge(p.note, p.el, kind, badgeText(s, kind, this.fmt), pop);
+    p.betEl.dataset.kind = kind;
+  }
+  private act3d(id: number, s: Signal) {
+    if (this.show) this.show.stage.signal(this.show.spot(id), s);
   }
 
   private paint() {
@@ -234,8 +257,9 @@ export class TableScreen {
           const q = this.plates.get(s.id)!;
           q.chips = s.startStack;
           q.bet = 0;
-          q.note.textContent = s.out ? `Out, ${ordinal(s.place)}` : '';
+          badge(q.note, q.el, 'none', s.out ? `Out, ${ordinal(s.place)}` : '');
           q.el.classList.remove('winner');
+          this.act3d(s.id, 'none');
         }
         this.potShown = 0;
         break;
@@ -251,14 +275,20 @@ export class TableScreen {
         p!.chips -= e.amount;
         if (e.amount) p!.bet = e.to;
         const what = e.type === 'fold' ? 'Fold' : e.type === 'check' ? 'Check' : e.allIn ? 'All in' : e.type === 'call' ? 'Call' : e.opening ? 'Bet' : 'Raise';
-        p!.note.textContent = what;
+        const kind: Signal = e.type === 'raise' ? (e.allIn ? 'allin' : 'raise') : e.allIn ? 'allin' : e.type === 'draw' ? 'none' : e.type;
+        badge(p!.note, p!.el, kind, what === 'Raise' || what === 'Bet' || what === 'Call' ? `${what} ${this.fmt(e.to)}` : what, true);
+        p!.betEl.dataset.kind = kind;
+        this.act3d(e.seat, kind);
+        const verb = { Fold: 'folds', Check: 'checks', Call: 'calls', Bet: 'bets', Raise: 'raises to', 'All in': 'is all in for' }[what]!;
+        this.news.replaceChildren(`${name} `, h('b', { class: `w-${kind}` }, `${name === 'You' ? verb.replace(/^is /, 'are ').replace(/s( to)?$/, '$1') : verb}${e.amount ? ` ${this.fmt(e.to)}` : ''}`));
         play(e.type === 'fold' ? 'fold' : e.type === 'check' ? 'check' : 'chips');
         this.say.textContent = `${name}: ${what.toLowerCase()}${e.amount ? ` ${this.fmt(e.to)}` : ''}`;
         break;
       }
       case 'discard':
-        p!.note.textContent = e.indexes.length ? `Drew ${e.indexes.length}` : 'Stood pat';
-        this.say.textContent = `${name}: ${p!.note.textContent.toLowerCase()}`;
+        badge(p!.note, p!.el, 'none', e.indexes.length ? `Drew ${e.indexes.length}` : 'Stood pat', true);
+        this.say.textContent = `${name}: ${p!.note.textContent!.toLowerCase()}`;
+        this.news.textContent = `${name} ${e.indexes.length ? `drew ${e.indexes.length}` : 'stood pat'}`;
         break;
       case 'refund':
         p!.chips += e.amount;
@@ -268,7 +298,10 @@ export class TableScreen {
         for (const [id, q] of this.plates) {
           this.potShown += q.bet;
           q.bet = 0;
-          if (!this.g.seats[id]!.folded && !this.g.seats[id]!.allIn) q.note.textContent = '';
+          if (!this.g.seats[id]!.folded && !this.g.seats[id]!.allIn) {
+            badge(q.note, q.el, 'none', '');
+            this.act3d(id, 'none');
+          }
         }
         break;
       case 'board':
@@ -276,12 +309,13 @@ export class TableScreen {
         this.say.textContent = `Board: ${e.cards.map(cardLabel).join(', ')}`;
         break;
       case 'show':
-        p!.note.textContent = shortHand(describeHand(VARIANTS[this.g.variant], this.g.seats[e.seat]!.hole, this.g.board));
+        badge(p!.note, p!.el, 'none', shortHand(describeHand(VARIANTS[this.g.variant], this.g.seats[e.seat]!.hole, this.g.board)));
         break;
       case 'win':
         this.potShown = Math.max(0, this.potShown - e.amount);
         p!.chips += e.amount;
         p!.el.classList.add('winner');
+        this.act3d(e.seat, 'win');
         play('win');
         break;
       case 'level': {
@@ -290,7 +324,7 @@ export class TableScreen {
         break;
       }
       case 'bust':
-        p!.note.textContent = `Out, ${ordinal(e.place)}`;
+        badge(p!.note, p!.el, 'none', `Out, ${ordinal(e.place)}`, true);
         play('bust');
         break;
       default:
@@ -388,7 +422,8 @@ export class TableScreen {
     this.coachLine.hidden = true;
     this.marked.clear();
     play('turn');
-    this.say.textContent = 'Your turn';
+    this.news.replaceChildren(...facing(g, this.fmt));
+    this.say.textContent = `Your turn. ${this.news.textContent}`;
     const coach = coachById(this.app.profile.coachId);
     this.pending = { analysis: this.app.brain.analyse(view, g.hero, coach.effort), at: `${g.handNo}.${g.log.length}` };
     this.pending.analysis.catch(() => {});
@@ -432,6 +467,8 @@ export class TableScreen {
     const g = this.g;
     const v = VARIANTS[g.variant];
     const kids: Node[] = [];
+    const tip = this.suggestion();
+    let placed = false;
     let to = L.minTo;
     const verb = g.currentBet === 0 ? 'Bet' : g.currentBet < g.stakes.bb && v.family === 'stud' ? 'Complete to' : 'Raise to';
     const raiseBtn = h('button', { class: 'btn primary', 'data-testid': 'raise', onclick: () => this.choose({ type: 'raise', to }) });
@@ -455,16 +492,18 @@ export class TableScreen {
           label();
         });
         const at = (f: number) => g.currentBet + f * (L.pot + L.toCall);
-        const presets: [string, number][] = [['Half pot', at(0.5)], ['¾ pot', at(0.75)], ['Pot', at(1)]];
-        const row = h('div', { class: 'presets' }, presets.filter(([, x]) => x < L.maxTo || v.structure === 'PL').map(([t, x]) => h('button', { class: 'chip-btn', onclick: () => set(x) }, t)),
+        const presets: [string, string, number][] = [['½', 'Half pot', at(0.5)], ['¾', 'Three quarters of the pot', at(0.75)], ['Pot', 'Pot', at(1)]];
+        const row = h('div', { class: 'presets' }, tip, presets.filter(([, , x]) => x < L.maxTo || v.structure === 'PL').map(([t, name, x]) => h('button', { class: 'chip-btn', 'aria-label': name, onclick: () => set(x) }, t)),
           v.structure === 'NL' ? h('button', { class: 'chip-btn', 'data-testid': 'allin', onclick: () => set(L.maxTo) }, 'All in') : null);
         kids.push(h('div', { class: 'sizer' }, range, row));
+        placed = true;
       }
       label();
     }
+    if (tip && !placed) kids.push(h('div', { class: 'presets' }, tip));
     const coach = coachById(this.app.profile.coachId);
     kids.push(h('div', { class: 'acts' },
-      this.app.settings.hints ? h('button', { class: 'ask', 'aria-label': `Ask ${coach.name} for a hint`, 'data-testid': 'hint', onclick: () => void this.askCoach() }, face(coach.id)) : null,
+      this.app.settings.hints ? h('button', { class: 'ask', 'aria-label': `Ask ${coach.name} for a hint`, 'data-testid': 'hint', onclick: () => this.askCoach() }, face(coach.id)) : null,
       L.canCheck ? null : h('button', { class: 'btn', 'data-testid': 'fold', onclick: () => this.choose({ type: 'fold' }) }, 'Fold'),
       h('button', { class: 'btn call', 'data-testid': 'call', onclick: () => this.choose({ type: L.canCheck ? 'check' : 'call' }) }, L.canCheck ? 'Check' : [L.toCall >= this.me.stack ? 'All in ' : 'Call ', h('b', null, this.fmt(L.toCall))]),
       L.canRaise ? raiseBtn : null));
@@ -474,8 +513,9 @@ export class TableScreen {
   private drawControls() {
     const coach = coachById(this.app.profile.coachId);
     const btn = h('button', { class: 'btn primary', 'data-testid': 'draw', onclick: () => this.choose({ type: 'draw', discard: [...this.marked] }) }, 'Stand pat');
-    this.controls.replaceChildren(h('p', { class: 'waiting' }, 'Tap the cards you want to swap.'), h('div', { class: 'acts' },
-      this.app.settings.hints ? h('button', { class: 'ask', 'aria-label': `Ask ${coach.name} for a hint`, 'data-testid': 'hint', onclick: () => void this.askCoach() }, face(coach.id)) : null, btn));
+    const tip = this.suggestion();
+    this.controls.replaceChildren(tip ? h('div', { class: 'presets' }, tip) : '', h('div', { class: 'acts' },
+      this.app.settings.hints ? h('button', { class: 'ask', 'aria-label': `Ask ${coach.name} for a hint`, 'data-testid': 'hint', onclick: () => this.askCoach() }, face(coach.id)) : null, btn));
     this.discardButtons();
   }
 
@@ -497,34 +537,34 @@ export class TableScreen {
     });
   }
 
-  private async askCoach() {
+  private askCoach() {
     const p = this.pending;
     if (!p) return;
-    const coach = coachById(this.app.profile.coachId);
-    if (!this.askedHint) {
+    // Reading the reasons is free when the pick is already on screen.
+    if (!this.askedHint && !this.app.settings.suggest) {
       this.askedHint = true;
       this.saved.meta.hints++;
     }
-    const body = h('div', { class: 'hint' }, h('p', { class: 'waiting' }, `${coach.name.split(' ')[0]} is thinking it over`));
-    const s = sheet(coach.name, body, { cls: 'hint-sheet' });
-    const a = await p.analysis.catch(() => null);
-    if (!a) return body.replaceChildren(h('p', null, 'This spot could not be worked out. Play on and ask again next time.'));
-    const t = hint(coach, a, this.g.variant, this.g.log.length + this.g.handNo);
-    const top = Math.max(...t.lines.map((l) => l.ev));
-    const low = Math.min(...t.lines.map((l) => l.ev));
-    body.replaceChildren(
-      h('div', { class: 'hint-top' }, face(coach.id, '', 'face big'), h('div', null, h('p', { class: 'quote' }, t.opener), h('p', { class: 'advice', 'data-testid': 'advice' }, t.advice))),
-      h('p', null, t.why),
-      t.showEv && t.lines.length > 1 ? h('table', { class: 'lines' },
-        h('thead', null, h('tr', null, h('th', null, 'Play'), h('th', null, 'Worth'), t.showMix && a.kind === 'bet' ? h('th', null, 'How often') : null)),
-        h('tbody', null, t.lines.map((l) => h('tr', { class: l.ev === top ? 'top' : '' }, h('th', { scope: 'row' }, l.label),
-          h('td', null, h('span', { class: 'track' }, h('span', { style: { width: `${top === low ? 100 : Math.max(3, ((l.ev - low) / (top - low)) * 100)}%` } })), h('span', { class: 'num' }, `${l.ev >= 0 ? '+' : ''}${(l.ev / this.handBb).toFixed(1)} bb`)),
-          t.showMix && a.kind === 'bet' ? h('td', { class: 'num' }, pct(l.freq)) : null)))) : '',
-      h('p', { class: 'fine' }, 'Estimates from a solver that looks at this betting round. Hints shrink rating gains.'),
-      h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Back to the hand'), h('button', { class: 'btn primary', 'data-testid': 'do-it', onclick: () => {
-        s.close();
-        this.choose(a.lines[a.best]!.action);
-      } }, t.advice.replace(/ \(.*\)/, ''))));
+    hintSheet(this.app, p.analysis, { variant: this.g.variant, bb: this.handBb || this.g.stakes.bb, turn: this.g.log.length + this.g.handNo, fmt: this.fmt, play: (a) => this.choose(a) });
+  }
+
+  /** The coach's pick as a button beside the bet sizes: one tap plays it. */
+  private suggestion(): HTMLButtonElement | null {
+    const p = this.pending;
+    if (!this.app.settings.suggest || !p) return null;
+    const coach = coachById(this.app.profile.coachId);
+    const first = coach.name.split(' ')[0]!;
+    const text = h('span', null, 'Thinking');
+    const b = h('button', { class: 'tip', disabled: true, 'data-testid': 'suggest' }, face(coach.id, ''), text);
+    p.analysis.then((a) => {
+      const best = a.lines[a.best]!;
+      const say = best.action.type === 'draw' && best.action.discard!.length ? `Swap ${best.action.discard!.length}` : dress(best.label, this.fmt, false);
+      text.textContent = say;
+      b.disabled = false;
+      b.setAttribute('aria-label', `Play what ${first} suggests: ${dress(best.label, this.fmt, false)}`);
+      b.onclick = () => this.choose(best.action);
+    }, () => b.remove());
+    return b;
   }
 
   private choose(a: Action) {
@@ -545,7 +585,7 @@ export class TableScreen {
       records.push(rec);
       if (this.app.settings.coachTalk && !this.dead && !this.pending) {
         this.coachLine.hidden = false;
-        this.coachLine.replaceChildren(gradeMark(rec.grade), ` ${reaction(coach, judge(x, a), x, turn)}`);
+        this.coachLine.replaceChildren(gradeMark(rec.grade), ` ${reaction(coach, judge(x, a), x, turn, this.fmt)}`);
       }
     }).catch(() => {}));
     void this.apply(a).then(() => this.loop()).catch((e) => {
@@ -561,7 +601,8 @@ export class TableScreen {
     this.over.querySelectorAll('.pick').forEach((x) => x.remove());
     this.bar.set(null);
     const text = resultText(g);
-    this.readout.textContent = text;
+    this.news.textContent = text;
+    this.readout.textContent = '';
     this.say.textContent = text;
     if (this.app.settings.revealFolded) for (const s of g.seats) if (s.id !== g.hero && s.total > 0 && s.folded) this.show?.reveal(s.id, s.hole);
     await Promise.all(this.decisions);
@@ -644,7 +685,7 @@ export class TableScreen {
 
   private menu() {
     const v = VARIANTS[this.g.variant];
-    const before = { deck: this.app.settings.deck, view: this.app.settings.view };
+    const deck = this.app.settings.deck;
     sheet('Table', [h('h3', null, `How ${v.name} works`), h('ul', { class: 'rules' }, v.rules.map((r) => h('li', null, r))), settingsForm(this.app, true)], {
       onClose: () => {
         const S = this.app.settings;
@@ -653,13 +694,7 @@ export class TableScreen {
           this.show.speed = this.speed();
           this.show.stage.setBack(S.back);
         }
-        if (before.view !== S.view) {
-          S.view = before.view;
-          void this.switchView();
-        } else if (before.deck !== S.deck) {
-          S.view = before.view === '3d' ? '2d' : '3d';
-          void this.switchView();
-        }
+        if (deck !== S.deck) void this.rebuild();
         if (this.g.toAct === this.g.hero && this.g.phase === 'bet') {
           this.betControls(legal(this.g));
           if (this.lastOdds) this.showOdds(this.lastOdds);

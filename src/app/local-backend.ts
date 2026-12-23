@@ -2,7 +2,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simp
 import { drizzle } from 'drizzle-orm/sql-js';
 import type { Database, SqlJsStatic } from 'sql.js';
 import { checkSecret, hashSecret, randomBytes, randomId, type RootTrust, toB64u, unlockRoot, utf8 } from '../auth/crypto';
-import { checkCode, type InvitePayload, type NewInvite, readInvite } from '../auth/invites';
+import { type AdminKey, checkCode, type NewInvite, readInvite } from '../auth/invites';
 import { passwordProblem, usernameProblem } from '../auth/rules';
 import { verifyAssertion, verifyRegistration } from '../auth/webauthn';
 import type { Hand, Profile, Session, User } from '../db/schema';
@@ -59,7 +59,8 @@ export class LocalBackend implements Backend {
     try {
       const s = JSON.parse(localStorage.getItem('session') ?? 'null') as { id: string; until: number } | null;
       const u = s && s.until > Date.now() ? this.store.userById(s.id) : undefined;
-      if (u && !(u.inviteId && (await this.revoked()).includes(u.inviteId))) this.me = { id: u.id, username: u.username, role: u.role };
+      const off = u ? await this.revoked() : [];
+      if (u && !(u.inviteId && off.includes(u.inviteId))) this.me = this.asMe(u, off);
     } catch {
       localStorage.removeItem('session');
     }
@@ -103,8 +104,14 @@ export class LocalBackend implements Backend {
     if (!this.me) throw new UserError('Sign in first.');
     return this.me.id;
   }
-  private enter(u: User): Me {
-    this.me = { id: u.id, username: u.username, role: u.role };
+  /** An admin whose admin invitation was cancelled goes back to being a player. */
+  private asMe(u: User, revoked: string[]): Me {
+    const id = u.adminInviteId;
+    const demoted = u.role === 'admin' && !!id && (revoked.includes(id) || !!this.store.invite(id)?.revokedAt);
+    return { id: u.id, username: u.username, role: demoted ? 'player' : u.role };
+  }
+  private async enter(u: User): Promise<Me> {
+    this.me = this.asMe(u, u.role === 'admin' ? await this.revoked() : []);
     this.pending = null;
     localStorage.setItem('session', JSON.stringify({ id: u.id, until: Date.now() + KEEP_SIGNED_IN }));
     return this.me;
@@ -139,7 +146,7 @@ export class LocalBackend implements Backend {
     if (!(await unlockRoot(breakGlass, this.trust))) throw new UserError('That break-glass key is not right.');
     let u = this.store.userByName('root');
     if (!u) {
-      u = { id: randomId(), username: 'root', role: 'root', passwordHash: null, passwordSalt: null, inviteId: null, createdAt: Date.now() };
+      u = { id: randomId(), username: 'root', role: 'root', passwordHash: null, passwordSalt: null, inviteId: null, adminInviteId: null, adminKey: null, createdAt: Date.now() };
       this.store.addUser(u);
       this.touch();
       await this.flush(); // a reload right after signing in must still find the account
@@ -147,25 +154,46 @@ export class LocalBackend implements Backend {
     return this.enter(u);
   }
 
-  private async openInvite(token: string): Promise<InvitePayload> {
+  private async openInvite(token: string) {
     const r = await readInvite(token, this.trust);
     if (!r.ok) throw new UserError(INVITE_ERRORS[r.why]);
     if (this.store.inviteUsed(r.invite.id)) throw new UserError(INVITE_ERRORS.used);
-    if (this.store.invite(r.invite.id)?.revokedAt || (await this.revoked()).includes(r.invite.id)) throw new UserError(INVITE_ERRORS.revoked);
-    return r.invite;
+    const off = await this.revoked();
+    if (r.ids.some((id) => off.includes(id) || this.store.invite(id)?.revokedAt)) throw new UserError(INVITE_ERRORS.revoked);
+    return r;
   }
   async checkInvite(token: string) {
-    return { expiresAt: (await this.openInvite(token)).exp };
+    const r = await this.openInvite(token);
+    return { expiresAt: r.invite.exp, role: r.role };
+  }
+
+  async upgrade(i: { token: string; code: string; password: string }) {
+    const { invite, role } = await this.openInvite(i.token);
+    if (role !== 'admin') throw new UserError('This invitation is for a new player, not an admin.');
+    if (!(await checkCode(invite, i.code))) throw new UserError(INVITE_ERRORS.code);
+    const u = this.store.userById(this.uid())!;
+    if (!u.passwordHash || !(await checkSecret(i.password, u.passwordHash, u.passwordSalt!))) throw new UserError('That is not the password for this account.');
+    this.store.makeAdmin(u.id, invite.id, Date.now());
+    this.touch();
+    return this.enter(this.store.userById(u.id)!);
+  }
+  async adminKey() {
+    return this.store.userById(this.uid())?.adminKey ?? null;
+  }
+  async saveAdminKey(k: AdminKey) {
+    this.store.setAdminKey(this.uid(), k);
+    this.touch();
+    await this.flush();
   }
 
   async redeem(i: { token: string; code: string; username: string; password: string }) {
-    const invite = await this.openInvite(i.token);
+    const { invite, role } = await this.openInvite(i.token);
     if (!(await checkCode(invite, i.code))) throw new UserError(INVITE_ERRORS.code);
     const bad = usernameProblem(i.username) ?? passwordProblem(i.password);
     if (bad) throw new UserError(bad);
     if (this.store.userByName(i.username)) throw new UserError('That username is taken on this device. Pick another.');
     const { hash, salt } = await hashSecret(i.password);
-    const user: User = { id: randomId(), username: i.username, role: 'player', passwordHash: hash, passwordSalt: salt, inviteId: invite.id, createdAt: Date.now() };
+    const user: User = { id: randomId(), username: i.username, role, passwordHash: hash, passwordSalt: salt, inviteId: invite.id, adminInviteId: role === 'admin' ? invite.id : null, adminKey: null, createdAt: Date.now() };
     const challenge = toB64u(randomBytes(32));
     this.pending = { kind: 'redeem', user, challenge };
     return {
@@ -193,20 +221,20 @@ export class LocalBackend implements Backend {
     await this.flush();
   }
 
-  private root() {
-    if (this.me?.role !== 'root') throw new UserError('Only root can manage invitations.');
+  private inviter() {
+    if (!this.me || this.me.role === 'player') throw new UserError('Only admins can manage invitations.');
+    return this.me;
   }
   async invites() {
-    this.root();
-    return this.store.invites();
+    const me = this.inviter();
+    return this.store.invites(me.role === 'root' ? undefined : me.id);
   }
   async addInvite(i: NewInvite, note: string) {
-    this.root();
-    this.store.addInvite({ id: i.id, note, createdAt: i.createdAt, expiresAt: i.expiresAt });
+    this.store.addInvite({ id: i.id, note, role: i.role, createdBy: this.inviter().id, createdAt: i.createdAt, expiresAt: i.expiresAt });
     this.touch();
   }
   async revokeInvite(id: string) {
-    this.root();
+    this.inviter();
     this.store.revokeInvite(id, Date.now());
     this.touch();
   }

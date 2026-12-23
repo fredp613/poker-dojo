@@ -1,5 +1,6 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
+import type { AdminKey } from '../auth/invites';
 import { START_RATING } from '../core/rating';
 import { MIGRATIONS } from './migrations';
 import * as t from './schema';
@@ -53,20 +54,31 @@ export class Store {
     this.db.update(t.passkeys).set({ counter }).where(eq(t.passkeys.id, id)).run();
   }
 
-  invites() {
-    return this.db.select().from(t.invites).orderBy(desc(t.invites.createdAt)).all() as t.Invite[];
+  /** Everything for root; admins see what they made themselves. */
+  invites(createdBy?: string) {
+    return this.db.select().from(t.invites).where(createdBy ? eq(t.invites.createdBy, createdBy) : undefined).orderBy(desc(t.invites.createdAt)).all() as t.Invite[];
   }
   invite(id: string) {
     return this.db.select().from(t.invites).where(eq(t.invites.id, id)).get() as t.Invite | undefined;
   }
-  addInvite(i: Pick<t.Invite, 'id' | 'note' | 'createdAt' | 'expiresAt'>) {
+  addInvite(i: Pick<t.Invite, 'id' | 'note' | 'createdAt' | 'expiresAt' | 'role' | 'createdBy'>) {
     this.db.insert(t.invites).values(i).onConflictDoNothing().run();
   }
   revokeInvite(id: string, at: number) {
     this.db.update(t.invites).set({ revokedAt: at }).where(eq(t.invites.id, id)).run();
   }
   inviteUsed(id: string) {
-    return !!this.db.select({ id: t.users.id }).from(t.users).where(eq(t.users.inviteId, id)).get();
+    return !!this.db.select({ id: t.users.id }).from(t.users).where(or(eq(t.users.inviteId, id), eq(t.users.adminInviteId, id))).get();
+  }
+  makeAdmin(userId: string, inviteId: string, at: number) {
+    this.db.transaction((tx) => {
+      tx.update(t.users).set({ role: 'admin', adminInviteId: inviteId }).where(eq(t.users.id, userId)).run();
+      const name = tx.select({ n: t.users.username }).from(t.users).where(eq(t.users.id, userId)).get()?.n;
+      tx.update(t.invites).set({ redeemedAt: at, redeemedBy: name }).where(eq(t.invites.id, inviteId)).run();
+    });
+  }
+  setAdminKey(userId: string, adminKey: AdminKey | null) {
+    this.db.update(t.users).set({ adminKey }).where(eq(t.users.id, userId)).run();
   }
 
   profile(userId: string) {

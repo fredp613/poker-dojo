@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkSecret, createRoot, fromB64u, hashSecret, randomCode, type RootTrust, sha256, toB64u, unlockRoot, utf8 } from '../../src/auth/crypto';
-import { checkCode, createInvite, readInvite } from '../../src/auth/invites';
+import { checkSecret, createRoot, fromB64u, hashSecret, randomCode, type RootTrust, sha256, signBytes, toB64u, unlockRoot, utf8 } from '../../src/auth/crypto';
+import { checkCode, claimAdminKey, createInvite, readInvite, type Signer, unlockAdmin } from '../../src/auth/invites';
 import { passwordProblem, usernameProblem } from '../../src/auth/rules';
 import { derToRaw, type StoredKey, verifyAssertion } from '../../src/auth/webauthn';
 import shipped from '../../src/config/root-trust.json';
@@ -8,9 +8,11 @@ import shipped from '../../src/config/root-trust.json';
 let breakGlass: string;
 let trust: RootTrust;
 let key: CryptoKey;
+let root: Signer;
 beforeAll(async () => {
   ({ breakGlass, trust } = await createRoot());
   key = (await unlockRoot(breakGlass, trust))!;
+  root = { key, chain: [] };
 });
 
 describe('root', () => {
@@ -35,7 +37,7 @@ describe('root', () => {
 
 describe('invitations', () => {
   it('round-trips, and needs the matching code', async () => {
-    const i = await createInvite(key, 7);
+    const i = await createInvite(root, 7);
     const r = await readInvite(i.token, trust);
     if (!r.ok) throw new Error(r.why);
     expect(r.invite.id).toBe(i.id);
@@ -44,16 +46,59 @@ describe('invitations', () => {
     expect(i.token).not.toContain(i.code);
   });
   it('expires', async () => {
-    const i = await createInvite(key, 1, 1000);
+    const i = await createInvite(root, 1, 'player', 1000);
     expect(await readInvite(i.token, trust, 1000 + 86_400_001)).toEqual({ ok: false, why: 'expired' });
   });
   it('rejects forgeries, edits and junk', async () => {
-    const i = await createInvite(key, 7);
+    const i = await createInvite(root, 7);
     const [body, sig] = i.token.split('.') as [string, string];
     const edited = toB64u(utf8(new TextDecoder().decode(fromB64u(body)).replace(/"exp":\d+/, '"exp":9999999999999')));
     const other = await createRoot();
-    const forged = await createInvite((await unlockRoot(other.breakGlass, other.trust))!, 7);
+    const forged = await createInvite({ key: (await unlockRoot(other.breakGlass, other.trust))!, chain: [] }, 7);
     for (const t of [`${edited}.${sig}`, forged.token, body, '', 'a.b', `${i.token}.x`]) expect(await readInvite(t, trust)).toEqual({ ok: false, why: 'invalid' });
+  });
+});
+
+describe('admins', () => {
+  const promote = async (by: Signer, pw = 'password') => {
+    const i = await createInvite(by, 7, 'admin');
+    const k = (await claimAdminKey(i.token, trust, i.code, pw))!;
+    return { i, k, signer: (await unlockAdmin(k, pw))! };
+  };
+  it('can invite players and other admins, with a chain back to root', async () => {
+    const a = await promote(root);
+    const b = await promote(a.signer);
+    const p = await createInvite(b.signer, 7);
+    const r = await readInvite(p.token, trust);
+    if (!r.ok) throw new Error(r.why);
+    expect(r.role).toBe('player');
+    expect(r.ids).toEqual([p.id, b.i.id, a.i.id]); // cancelling any of these cancels it
+    expect(await checkCode(r.invite, p.code)).toBe(true);
+  });
+  it('need the right code and password for their key', async () => {
+    const i = await createInvite(root, 7, 'admin');
+    expect(i.code).toMatch(/^.{4}-.{4}-.{4}$/);
+    expect(await claimAdminKey(i.token, trust, 'AAAA-AAAA-AAAA', 'password')).toBeNull();
+    const k = (await claimAdminKey(i.token, trust, i.code, 'password'))!;
+    expect(await unlockAdmin(k, 'passwore')).toBeNull();
+    expect(JSON.stringify(k)).not.toContain(i.code);
+  });
+  it('cannot be made from a player invitation or a broken chain', async () => {
+    const a = await promote(root);
+    const player = await createInvite(root, 7);
+    expect(await claimAdminKey(player.token, trust, player.code, 'password')).toBeNull();
+    const p = await createInvite(a.signer, 7);
+    const [head, cert] = p.token.split('~') as [string, string];
+    const stranger = await createRoot();
+    const fake = { key: (await unlockRoot(stranger.breakGlass, stranger.trust))!, chain: [cert] };
+    for (const t of [head, `${head}~${cert}~${cert}`, `${player.token}~${cert}`, (await createInvite(fake, 7)).token]) expect(await readInvite(t, trust)).toEqual({ ok: false, why: 'invalid' });
+  });
+  it('still accepts invitations made before roles existed', async () => {
+    const i = await createInvite(root, 7);
+    const old = JSON.parse(new TextDecoder().decode(fromB64u(i.token.split('.')[0]!)));
+    const body = toB64u(utf8(JSON.stringify({ ...old, v: 1, role: undefined })));
+    const r = await readInvite(`${body}.${await signBytes(key, utf8(body))}`, trust);
+    expect(r).toMatchObject({ ok: true, role: 'player', chain: [] });
   });
 });
 

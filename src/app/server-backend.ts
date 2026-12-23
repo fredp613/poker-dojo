@@ -1,5 +1,5 @@
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from '@simplewebauthn/browser';
-import type { NewInvite } from '../auth/invites';
+import type { AdminKey, InviteRole, NewInvite } from '../auth/invites';
 import type { Hand, Invite, Profile, Session } from '../db/schema';
 import { type Backend, type Me, type Snapshot, UserError } from './backend';
 
@@ -20,7 +20,10 @@ export class ServerBackend implements Backend {
   login = (username: string, password: string) => call<PublicKeyCredentialRequestOptionsJSON>('POST', 'login', { username, password });
   loginPasskey = (r: AuthenticationResponseJSON) => call<Me>('POST', 'login/passkey', r);
   loginRoot = (breakGlass: string) => call<Me>('POST', 'login/root', { breakGlass });
-  checkInvite = (token: string) => call<{ expiresAt: number }>('POST', 'redeem/check', { token });
+  checkInvite = (token: string) => call<{ expiresAt: number; role: InviteRole }>('POST', 'redeem/check', { token });
+  upgrade = (i: { token: string; code: string; password: string }) => call<Me>('POST', 'upgrade', i);
+  adminKey = () => call<{ key: AdminKey | null }>('GET', 'admin-key').then((r) => r.key);
+  saveAdminKey = (k: AdminKey) => call<void>('PUT', 'admin-key', { key: k });
   redeem = (i: { token: string; code: string; username: string; password: string }) => call<PublicKeyCredentialCreationOptionsJSON>('POST', 'redeem', i);
   redeemPasskey = (r: RegistrationResponseJSON) => call<Me>('POST', 'redeem/passkey', r);
   logout = () => call<void>('POST', 'logout', {});

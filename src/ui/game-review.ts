@@ -3,16 +3,19 @@ import { GRADE_ORDER, reviewGame, worstGrade } from '../app/review';
 import { money, resultText } from '../app/session';
 import { PACE } from '../app/settings';
 import { coachById } from '../core/coaches';
-import { act, type GameEvent, type GameState, potTotal } from '../core/engine';
+import { act, type GameEvent, type GameState, potTotal, viewFor } from '../core/engine';
 import { replayTo } from '../core/replay';
 import { describeHand, type VariantId, VARIANTS } from '../core/variants';
 import type { DecisionRecord, Hand } from '../db/schema';
 import { Show } from '../table/show';
 import { lineChart } from './chart';
 import { face, h, icon, toast } from './dom';
+import { hintSheet } from './hint-sheet';
 import { rack } from './rack';
 import { gradeMark } from './review';
-import { createStage } from './stage';
+import { lookSheet, roomStyle } from './look';
+import { badge, badgeText, placePlate, settleStage, signalOf } from './signals';
+import { createStage, type Look } from './stage';
 import { miniCard, ordinal } from './table-screen';
 
 const cards = (s: string) => h('span', { class: 'cards-inline' }, s.split(' ').filter(Boolean).map(miniCard));
@@ -69,7 +72,8 @@ export class HandPlayer {
   private over = h('div', { class: 'overlay' });
   private title = h('strong', { 'data-testid': 'review-title' });
   private sub = h('span');
-  private viewBtn = h('button', { class: 'pill', 'data-testid': 'view', onclick: () => void this.switchView() });
+  private viewBtn = h('button', { class: 'pill', 'data-testid': 'view', onclick: () => this.pickLook() }, 'View');
+  private look!: Look;
   private openBtn = h('button', { class: 'pill wide-pill', 'data-testid': 'open-cards', 'aria-pressed': 'false', onclick: () => this.toggleCards() }, 'Show all');
   private bar = rack();
   private steps = h('div', { class: 'steps', 'aria-label': 'Your decisions in this hand' });
@@ -88,6 +92,7 @@ export class HandPlayer {
   private size = '';
 
   constructor(private app: App, private id: string, private no: number) {
+    this.look = { view: app.settings.view, design: app.settings.design };
     this.el = h('main', { class: 'table-screen', 'data-testid': 'player' },
       h('header', { class: 'tbar' }, h('button', { class: 'round', 'aria-label': 'Back', 'data-testid': 'review-back', onclick: () => this.back() }, icon('back')), h('div', { class: 'tinfo' }, this.title, this.sub), this.openBtn, this.viewBtn),
       this.felt, h('section', { class: 'dock review-dock', 'aria-label': 'Review' }, this.bar.el, this.steps, this.verdict, this.nav));
@@ -132,35 +137,29 @@ export class HandPlayer {
   }
 
   private async mount(): Promise<void> {
-    const kind = this.app.settings.view;
-    const stage = await createStage(kind, this.app.settings.deck).catch(() => null);
-    if (!stage) {
-      if (kind === '2d') return;
-      this.app.set('view', '2d');
-      return this.mount();
-    }
+    roomStyle(this.el, this.look.design);
+    const stage = await createStage(this.app.settings, this.look).catch(() => null);
+    if (!stage) return;
     if (this.dead) return stage.destroy();
     this.felt.prepend(stage.canvas);
     stage.canvas.setAttribute('aria-hidden', 'true');
-    this.felt.dataset.view = kind;
     stage.setBack(this.app.settings.back);
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.show = new Show(stage, () => this.g, { on: (e) => this.onEvent(e), layout: () => this.place() });
     this.show.speed = calm ? 0 : PACE[this.app.settings.pace] * 0.8;
-    this.show.open = this.openBtn.getAttribute('aria-pressed') === 'true';
-    this.viewBtn.textContent = kind === '3d' ? '2D' : '3D';
-    this.size = '';
     this.resize();
   }
 
-  private async switchView() {
-    if (this.busy) return;
-    this.busy = true;
-    this.app.set('view', this.app.settings.view === '3d' ? '2d' : '3d');
-    this.show?.destroy();
-    this.felt.querySelector('canvas')?.remove();
-    await this.mount();
-    this.busy = false;
+  private pickLook() {
+    lookSheet(this.app, this.look, () => {
+      const st = this.show?.stage;
+      if (!st) return;
+      roomStyle(this.el, this.look.design);
+      st.setDesign(this.look.design);
+      st.setView(this.look.view);
+      this.size = '';
+      this.resize();
+    });
   }
 
   private toggleCards() {
@@ -186,10 +185,12 @@ export class HandPlayer {
   private place() {
     if (!this.show) return;
     const st = this.show.stage;
+    this.felt.dataset.view = this.look.view;
+    this.felt.classList.toggle('people', st.people);
+    settleStage(st, this.g);
     for (const [id, p] of this.labels) {
       const spot = this.show.spot(id);
-      const a = st.plate(spot);
-      p.el.style.transform = `translate(${Math.max(41, Math.min(this.felt.clientWidth - 41, a.x))}px, ${Math.max(30, a.y)}px) translate(-50%, -50%)`;
+      placePlate(st, spot, p.el, this.felt.clientWidth);
       const b = st.project(st.layout.bet(spot));
       p.bet.style.transform = `translate(${b.x}px, ${b.y + 15}px) translate(-50%, 0)`;
     }
@@ -198,7 +199,8 @@ export class HandPlayer {
   }
 
   private onEvent(e: GameEvent) {
-    if (e.t === 'action') this.labels.get(e.seat)!.note.textContent = e.type[0]!.toUpperCase() + e.type.slice(1);
+    if (e.t === 'action' && e.type !== 'draw') this.show?.stage.signal(this.show.spot(e.seat), e.allIn ? 'allin' : e.type);
+    if (e.t === 'win') this.show?.stage.signal(this.show.spot(e.seat), 'win');
   }
 
   private record(): DecisionRecord | undefined {
@@ -212,12 +214,15 @@ export class HandPlayer {
     for (const [id, p] of this.labels) {
       const s = g.seats[id]!;
       p.stack.textContent = fmt(s.stack);
-      p.note.textContent = s.out && s.total === 0 ? 'Out' : s.last;
+      const kind = signalOf(s, !over && s.hole.length > 0);
+      badge(p.note, p.el, kind, s.out && s.total === 0 ? 'Out' : badgeText(s, kind, fmt), true);
+      p.bet.dataset.kind = kind;
       p.bet.hidden = s.bet === 0;
       p.bet.textContent = fmt(s.bet);
       p.el.classList.toggle('folded', s.folded);
       p.el.classList.toggle('turn', !over && g.toAct === id);
     }
+    if (this.show && !over) settleStage(this.show.stage, g);
     const inPot = over ? 0 : potTotal(g) - g.seats.reduce((a, s) => a + s.bet, 0);
     this.pot.hidden = inPot === 0;
     this.pot.textContent = `Pot ${fmt(inPot)}`;
@@ -235,7 +240,7 @@ export class HandPlayer {
       const right = d.did === d.best || d.grade === 'best';
       this.verdict.replaceChildren(
         h('p', null, gradeMark(d.grade), ` You: ${d.did}.`, right ? '' : ` ${coach.name.split(' ')[0]} prefers: ${d.best}.`),
-        h('p', { class: 'fine' }, `You held about ${Math.round(d.equity * 100)}% of the pot${d.need ? ` and needed ${Math.round(d.need * 100)}% to call` : ''}.`),
+        h('p', { class: 'fine' }, `You held about ${Math.round(d.equity * 100)}% of the pot${d.need ? ` and needed ${Math.round(d.need * 100)}% to call` : ''}. `, h('button', { class: 'link', 'data-testid': 'why', onclick: () => this.explain() }, 'Full reasoning')),
         d.lines?.length ? h('table', { class: 'lines' }, h('tbody', null, d.lines.map((l, i) => h('tr', { class: `${i === 0 ? 'top' : ''} ${l.label === (d.chose ?? d.did) ? 'did' : ''}` }, h('th', { scope: 'row' }, l.label), h('td', { class: 'num' }, `${l.ev > 0.04 ? '+' : ''}${(Math.abs(l.ev) < 0.05 ? 0 : l.ev).toFixed(1)} bb`))))) : '');
     } else if (over) this.verdict.replaceChildren(h('p', null, resultText(g)), h('p', { class: 'fine' }, this.hand.netBb >= 0 ? `You gained ${this.hand.netBb.toFixed(1)} big blinds.` : `You lost ${Math.abs(this.hand.netBb).toFixed(1)} big blinds.`));
     else {
@@ -249,6 +254,13 @@ export class HandPlayer {
       btn('Previous hand', '«', 'prev-hand', i <= 0, () => go(i - 1)), btn('Back one step', 'Back', 'step-back', this.at === 0, () => this.jump(this.at - 1)),
       over && i < this.hands.length - 1 ? btn('Next hand', 'Next hand', 'step-next', false, () => go(i + 1), 'primary') : over ? btn('Finish the review', 'Finish', 'step-next', false, () => this.back(), 'primary') : btn('Next step', 'Next', 'step-next', false, () => void this.next(), 'primary'),
       btn('Next hand', '»', 'next-hand', i >= this.hands.length - 1, () => go(i + 1)));
+  }
+
+  /** The engine rebuilt this exact position, so the coach can argue it again from scratch. */
+  private explain() {
+    const g = this.g;
+    const coach = coachById(this.app.profile.coachId);
+    hintSheet(this.app, this.app.brain.analyse(viewFor(g, g.hero), g.hero, coach.effort), { variant: g.variant, bb: g.stakes.bb, turn: g.log.length, fmt: (n) => money(g, n) });
   }
 
   private jump(n: number) {

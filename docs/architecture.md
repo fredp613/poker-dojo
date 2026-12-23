@@ -8,7 +8,7 @@ src/core/      Rules and AI. Pure TypeScript: no DOM, no storage, no Date, seede
   ai/            ranges (hand reading), solver (CFR+), bot (levels), analysis (odds, grading), draws
 src/db/        Drizzle schema, generated migrations, Store (every query)
 src/auth/      WebCrypto only: root key, invitations, password hashing, passkey checks
-src/table/     Show (moves things) and two Stages (2D PixiJS, 3D Three.js) that draw them
+src/table/     Show (moves things), the Three.js stage that draws them, views and designs (looks.ts), players (people.ts)
 src/ui/        Screens, in plain DOM
 src/app/       Backends, session logic, statistics
 src/worker/    Runs the AI off the main thread
@@ -17,17 +17,19 @@ server/        Express, Passport, sessions
 
 ## Decisions
 
-**Events drive animation.** `act()` finishes the rules instantly and returns what happened. `Show` replays the events. The game can never be left half-way by a dropped frame, and both tables share one choreography.
+**Events drive animation.** `act()` finishes the rules instantly and returns what happened. `Show` replays the events. The game can never be left half-way by a dropped frame, and every view shares one choreography.
 
 **Replays are re-played, not recorded.** A hand is saved as the table before the deal, the shuffle state and the list of actions (`src/core/replay.ts`). Running the engine again rebuilds any step. If a rule in the engine changes, older replays may come out differently, so keep `startHand()` and `act()` stable or drop old replays. The newest 400 are kept.
 
-**A stage is small.** To add a third look, implement `Stage` in `src/table/pose.ts`: place a card, a chip stack and a button, and say where seats are.
+**A stage is small.** A new camera view or table design is one entry in `src/table/looks.ts`. A new player needs a look in `src/table/people.ts` as well as a portrait.
 
 **Views, not trust.** AI code takes the result of `viewFor(game, seat)`. Do not pass a raw `GameState` to anything in `ai/`.
 
 **Two backends, one Store.** Both SQLite drivers are synchronous in Drizzle, so the same class runs in both places.
 
-**CDN with fixed hashes.** Production loads PixiJS, Three.js, sql.js and fonts from jsDelivr. `vite.config.ts` pins the installed version and adds a SHA-384 hash of the file in `node_modules`, so an altered file is refused. `drizzle-orm` and the WebAuthn helper are small and are bundled.
+**CDN with fixed hashes.** Production loads Three.js, sql.js and fonts from jsDelivr. `vite.config.ts` pins the installed version and adds a SHA-384 hash of the file in `node_modules`, so an altered file is refused. `drizzle-orm` and the WebAuthn helper are small and are bundled.
+
+**The table adapts to the device.** With people on screen it draws continuously, so it watches how late each frame arrives. A device that falls behind first loses shadows and some sharpness, then people move only when they act. Drawing never takes more than about half the time, so buttons stay quick.
 
 ## Threat notes
 
@@ -36,6 +38,8 @@ server/        Express, Passport, sessions
 | Break-glass key guessing | About 148 bits, PBKDF2 600,000 rounds, offline guessing is not practical | Same, plus rate limiting |
 | Invitation forgery | ECDSA P-256 signature | Same |
 | Invitation reuse | Blocked per device | Blocked in the database |
+| Admin's signing key | Its own key per admin, certified by the inviter, stored encrypted with the admin's password. Link and code together make an admin, so send them separately | Same, and the server checks the role on every request |
+| Cancelling an admin | Add their invitation ID to `revoked.json`: their role and everything they issued stop working | Cancel in the Invite tab |
 | Skipping sign-in | Possible with developer tools; exposes only an empty game | Not possible |
 | Reading saved data | Anyone with the unlocked device | Session cookie: HttpOnly, SameSite=Strict, new ID at sign-in |
 | Cross-site requests | Not applicable | SameSite plus a required header |

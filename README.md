@@ -1,15 +1,18 @@
 # Poker Dojo
 
-Practise ten poker games against AI opponents, on a 2D or 3D table, with coaches, live odds, graded decisions and an Elo-style rating. Play money only.
+Practise ten poker games against AI opponents, on a 3D table, with coaches, live odds, graded decisions and an Elo-style rating. Play money only.
 
 **Play:** https://fredp613.github.io/poker-dojo/ (by invitation)
 
 ## What is in it
 
 - **Ten games:** No-Limit, Limit and Short Deck Hold'em, Pot-Limit Omaha, Five-Card Omaha, Omaha Hi-Lo, Seven-Card Stud, Razz, Five-Card Draw, 2-7 Triple Draw.
+- **Five camera views**, from overhead to face to face with animated cartoon players, and six table designs. Try them mid-game and set a default.
+- **Clear signals:** gold for a raise, blue for a call, grey for a fold, on the player, the chips and in one line of text.
 - **Two modes:** single-table tournaments with rising blinds, and cash games with fixed stakes, rebuys and cash-out. Each has its own rating.
 - **Five opponent levels**, from a loose home game to a real-time solver.
 - **Eight ranked coaches.** They unlock as your best rating rises, and later ones show more of the numbers.
+- **Coach's pick beside the bet buttons:** one tap plays it. The coach button gives the full reasoning and, when one exists, a riskier option that is still reasonable.
 - **Live help you can switch off:** win percentage, a chip-tray evaluation bar, price to call, outs, chances of each hand.
 - **Decision grading:** every choice is rated from Best to Blunder with its estimated cost, and each game gets a score out of 100.
 - **Game review:** after any game, see your accuracy, the habits that cost you, and the key moments, then step through each hand on the table with every option graded.
@@ -63,17 +66,19 @@ Set the values in `.env.example` (as environment variables), run `npm run build`
 
 ## Accounts and invitations
 
-1. Root signs in with the **break-glass key** (Sign in, then Break-glass access).
-2. The Invite tab makes a **link** and a separate **code**, valid for 1, 7 or 30 days.
+1. An **admin**, or root with the **break-glass key** (Sign in, then Break-glass access), opens the Invite tab.
+2. They choose **Player** or **Admin** and get a **link** and a separate **code**, valid for 1, 7 or 30 days. Admins confirm with their password.
 3. The person opens the link, enters the code, picks a username and password, and must add a passkey. The account is not created until the passkey is confirmed.
 4. Signing in needs both the password and the passkey.
+
+Someone who already has an account becomes an admin by opening an admin invitation while signed in.
 
 The break-glass key is never in the repository. What is there (`src/config/root-trust.json`) is root's public key, and a signing key encrypted with the break-glass key.
 
 ### Know the limits of the Pages version
 
 - **It keeps honest people out, not determined ones.** All checks run in the visitor's browser, so someone technical could bypass them on their own device. They would reach an empty copy of the game: nobody else's data is on the site. Use the server version if access control has to hold.
-- **An invitation is single-use per device,** because no server exists to remember it was used. To cancel one everywhere, add its ID to `public/revoked.json`.
+- **An invitation is single-use per device,** because no server exists to remember it was used. To cancel one everywhere, add its ID to `public/revoked.json`. Adding an admin's own invitation ID cancels every invitation they made too.
 - **Browsers can clear stored data.** Safari may do so after seven days without a visit unless the app is on the home screen. Settings has a backup button.
 
 ## How the AI works
@@ -88,6 +93,6 @@ The solver looks at one betting round at a time and approximates later ones, so 
 
 ## Credits
 
-All open source. Card faces by [Adrian Kennard](https://www.me.uk/cards/) (CC0). Portraits from [Notionists](https://heyzoish.gumroad.com/l/notionists) by Zoish via DiceBear (CC0). [PixiJS](https://pixijs.com), [Three.js](https://threejs.org), [sql.js](https://sql.js.org), [Drizzle](https://orm.drizzle.team), [Passport](https://www.passportjs.org), [SimpleWebAuthn](https://simplewebauthn.dev). Fonts: Rokkitt and Instrument Sans (OFL).
+All open source. Card faces by [Adrian Kennard](https://www.me.uk/cards/) (CC0). Portraits from [Notionists](https://heyzoish.gumroad.com/l/notionists) by Zoish via DiceBear (CC0). [Three.js](https://threejs.org), [sql.js](https://sql.js.org), [Drizzle](https://orm.drizzle.team), [Passport](https://www.passportjs.org), [SimpleWebAuthn](https://simplewebauthn.dev). Fonts: Rokkitt and Instrument Sans (OFL).
 
 MIT licence. Practice only: no real money, no prizes.

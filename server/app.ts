@@ -31,7 +31,7 @@ declare global {
     interface User {
       id: string;
       username: string;
-      role: 'root' | 'player';
+      role: 'root' | 'admin' | 'player';
     }
   }
 }
@@ -52,7 +52,6 @@ class HttpError extends Error {
   }
 }
 
-const publicUser = (u: Express.User) => ({ id: u.id, username: u.username, role: u.role });
 
 export function createApp(cfg: Config) {
   const raw = new Sqlite(cfg.dbFile);
@@ -60,6 +59,10 @@ export function createApp(cfg: Config) {
   raw.pragma('foreign_keys = ON');
   migrate({ exec: (q) => raw.exec(q), version: () => raw.pragma('user_version', { simple: true }) as number });
   const store = new Store(drizzle(raw));
+  /** An admin whose admin invitation was cancelled goes back to being a player. */
+  const publicUser = (u: Pick<User, 'id' | 'username' | 'role'> & { adminInviteId?: string | null }): Express.User => ({
+    id: u.id, username: u.username, role: u.role === 'admin' && u.adminInviteId && store.invite(u.adminInviteId)?.revokedAt ? 'player' : u.role,
+  });
   const rpID = new URL(cfg.origin).hostname;
   const secure = cfg.origin.startsWith('https:');
 
@@ -70,8 +73,8 @@ export function createApp(cfg: Config) {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        // PixiJS compiles its uniform code at run time; the import map is inline.
-        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'https://cdn.jsdelivr.net'],
+        // The import map is inline, and SQLite is WebAssembly.
+        scriptSrc: ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", 'https://cdn.jsdelivr.net'],
         connectSrc: ["'self'", 'https://cdn.jsdelivr.net', 'data:', 'blob:'],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net'],
         fontSrc: ["'self'", 'https://cdn.jsdelivr.net'],
@@ -129,7 +132,7 @@ export function createApp(cfg: Config) {
       if (!(await unlockRoot(String(req.body?.breakGlass ?? ''), cfg.trust))) return done(null, false);
       let u = store.userByName('root');
       if (!u) {
-        u = { id: randomId(), username: 'root', role: 'root', passwordHash: null, passwordSalt: null, inviteId: null, createdAt: Date.now() };
+        u = { id: randomId(), username: 'root', role: 'root', passwordHash: null, passwordSalt: null, inviteId: null, adminInviteId: null, adminKey: null, createdAt: Date.now() };
         store.addUser(u);
       }
       done(null, publicUser(u));
@@ -154,8 +157,8 @@ export function createApp(cfg: Config) {
   /** New session id on sign-in, so a planted cookie is worthless. */
   const signIn = (req: Request, u: Express.User) =>
     new Promise<void>((ok, no) => req.session.regenerate((e) => (e ? no(e) : req.login(u, (e2) => (e2 ? no(e2) : ok())))));
-  const need = (role?: 'root') => (req: Request, _res: Response, next: NextFunction) =>
-    next(!req.user ? new HttpError(401, 'Sign in first.') : role && req.user.role !== role ? new HttpError(403, 'Only root can do that.') : undefined);
+  const need = (inviter = false) => (req: Request, _res: Response, next: NextFunction) =>
+    next(!req.user ? new HttpError(401, 'Sign in first.') : inviter && req.user.role === 'player' ? new HttpError(403, 'Only admins can do that.') : undefined);
 
   api.get('/me', (req, res) => void res.json({ me: req.user ?? null }));
 
@@ -182,13 +185,17 @@ export function createApp(cfg: Config) {
     const r = await readInvite(String(token ?? ''), cfg.trust);
     if (!r.ok) throw new HttpError(400, r.why === 'expired' ? 'This invitation has expired. Ask for a new one.' : 'This invitation link is not valid. Ask for a new one.');
     const row = store.invite(r.invite.id);
-    if (row?.revokedAt) throw new HttpError(400, 'This invitation was cancelled. Ask for a new one.');
+    // Cancelling an admin's own invitation also cancels everything they signed.
+    if (r.ids.some((id) => store.invite(id)?.revokedAt)) throw new HttpError(400, 'This invitation was cancelled. Ask for a new one.');
     if (row?.redeemedAt || store.inviteUsed(r.invite.id)) throw new HttpError(400, 'This invitation has already been used.');
-    return r.invite;
+    return r;
   };
-  api.post('/redeem/check', slow, async (req, res) => void res.json({ expiresAt: (await openInvite(req.body?.token)).exp }));
+  api.post('/redeem/check', slow, async (req, res) => {
+    const r = await openInvite(req.body?.token);
+    res.json({ expiresAt: r.invite.exp, role: r.role });
+  });
   api.post('/redeem', slow, async (req, res) => {
-    const invite = await openInvite(req.body?.token);
+    const { invite, role } = await openInvite(req.body?.token);
     if (!(await checkCode(invite, String(req.body?.code ?? '')))) throw new HttpError(400, 'That code does not match this invitation. Check it and try again.');
     const username = String(req.body?.username ?? '');
     const password = String(req.body?.password ?? '');
@@ -196,10 +203,10 @@ export function createApp(cfg: Config) {
     if (bad) throw new HttpError(400, bad);
     if (store.userByName(username)) throw new HttpError(400, 'That username is taken. Pick another.');
     const { hash, salt } = await hashSecret(password);
-    const user: User = { id: randomId(), username, role: 'player', passwordHash: hash, passwordSalt: salt, inviteId: invite.id, createdAt: Date.now() };
+    const user: User = { id: randomId(), username, role, passwordHash: hash, passwordSalt: salt, inviteId: invite.id, adminInviteId: role === 'admin' ? invite.id : null, adminKey: null, createdAt: Date.now() };
     const opts = await generateRegistrationOptions({ rpName: 'Poker Dojo', rpID, userName: username, userID: utf8(user.id), attestationType: 'none', authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' } });
     // Record the invite now so that finishing can mark it used, even if root made it elsewhere.
-    store.addInvite({ id: invite.id, note: '', createdAt: invite.iat, expiresAt: invite.exp });
+    store.addInvite({ id: invite.id, note: '', role, createdBy: null, createdAt: invite.iat, expiresAt: invite.exp });
     req.session.joining = user;
     req.session.challenge = opts.challenge;
     res.json(opts);
@@ -217,15 +224,38 @@ export function createApp(cfg: Config) {
     res.json(publicUser(joining));
   });
 
-  api.get('/invites', need('root'), (_req, res) => void res.json(store.invites()));
-  api.post('/invites', need('root'), async (req, res) => {
-    const r = await readInvite(String(req.body?.token ?? ''), cfg.trust);
-    if (!r.ok) throw new HttpError(400, 'That invitation was not signed by root.');
-    store.addInvite({ id: r.invite.id, note: String(req.body?.note ?? '').slice(0, 80), createdAt: r.invite.iat, expiresAt: r.invite.exp });
+  api.post('/upgrade', slow, need(), async (req, res) => {
+    const { invite, role } = await openInvite(req.body?.token);
+    if (role !== 'admin') throw new HttpError(400, 'This invitation is for a new player, not an admin.');
+    if (!(await checkCode(invite, String(req.body?.code ?? '')))) throw new HttpError(400, 'That code does not match this invitation. Check it and try again.');
+    const u = store.userById(req.user!.id)!;
+    if (!u.passwordHash || !(await checkSecret(String(req.body?.password ?? ''), u.passwordHash, u.passwordSalt!))) throw new HttpError(400, 'That is not the password for this account.');
+    store.addInvite({ id: invite.id, note: '', role, createdBy: null, createdAt: invite.iat, expiresAt: invite.exp });
+    store.makeAdmin(u.id, invite.id, Date.now());
+    const me = publicUser(store.userById(u.id)!);
+    await signIn(req, me);
+    res.json(me);
+  });
+  api.get('/admin-key', need(true), (req, res) => void res.json({ key: store.userById(req.user!.id)?.adminKey ?? null }));
+  api.put('/admin-key', need(true), (req, res) => {
+    const { sealed, chain } = req.body?.key ?? {};
+    const text = (x: unknown) => typeof x === 'string' && x.length < 4000;
+    if (![sealed?.salt, sealed?.iv, sealed?.data].every(text) || !Array.isArray(chain) || chain.length > 6 || !chain.every(text)) throw new HttpError(400, 'Bad request.');
+    store.setAdminKey(req.user!.id, { sealed: { salt: sealed.salt, iv: sealed.iv, data: sealed.data }, chain });
     res.json({});
   });
-  api.post('/invites/:id/revoke', need('root'), (req, res) => {
-    store.revokeInvite(String(req.params.id), Date.now());
+
+  api.get('/invites', need(true), (req, res) => void res.json(store.invites(req.user!.role === 'root' ? undefined : req.user!.id)));
+  api.post('/invites', need(true), async (req, res) => {
+    const r = await readInvite(String(req.body?.token ?? ''), cfg.trust);
+    if (!r.ok || r.ids.some((id) => store.invite(id)?.revokedAt)) throw new HttpError(400, 'That invitation was not signed by an admin.');
+    store.addInvite({ id: r.invite.id, role: r.role, createdBy: req.user!.id, note: String(req.body?.note ?? '').slice(0, 80), createdAt: r.invite.iat, expiresAt: r.invite.exp });
+    res.json({});
+  });
+  api.post('/invites/:id/revoke', need(true), (req, res) => {
+    const id = String(req.params.id);
+    if (req.user!.role !== 'root' && store.invite(id)?.createdBy !== req.user!.id) throw new HttpError(403, 'You can only cancel invitations you made.');
+    store.revokeInvite(id, Date.now());
     res.json({});
   });
 
@@ -274,5 +304,5 @@ export function createApp(cfg: Config) {
     if (status >= 500) console.error(e);
     res.status(status).json({ error: e instanceof HttpError ? e.message : status < 500 ? 'Bad request.' : 'Something broke on the server. Try again.' });
   });
-  return { app, store, close: () => raw.close() };
+  return { app, store, sql: raw, close: () => raw.close() };
 }

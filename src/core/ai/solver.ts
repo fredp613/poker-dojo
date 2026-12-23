@@ -33,6 +33,9 @@ export interface ActionValue {
   ev: number;
   /** How often the balanced strategy picks this. */
   freq: number;
+  /** For bets and raises: how often they fold, and our share of the pot against hands that do not. */
+  folds?: number;
+  called?: number;
 }
 
 export interface Solution {
@@ -291,7 +294,23 @@ export function solve(view: GameState, me: number, rng: Rng, o: SolveOptions = {
   for (let i = 1; i <= iters; i++) walk(root, r0, r1, i, false);
   walk(root, r0, r1, 0, true);
 
+  /** Read off how the other side answers a bet, from the solved strategy. */
+  const answer = (k: Node['kids'][number]): { folds?: number; called?: number } => {
+    const nd = k.node;
+    if (!nd || nd.kids[0]!.kind !== 'fold') return {};
+    let out = 0;
+    let stay = 0;
+    let won = 0;
+    for (let w = 0; w < V; w++) {
+      const f = nd.strat[w * nd.n]!;
+      out += f;
+      stay += 1 - f;
+      won += (1 - f) * share[w]!;
+    }
+    return { folds: out / V, called: stay > 0.01 * V ? won / stay : undefined };
+  };
   const actions: ActionValue[] = root.kids.map((k, a) => ({
+    ...answer(k),
     type: k.kind === 'fold' ? 'fold' : a === (root.kids[0]!.kind === 'fold' ? 1 : 0) ? (L.canCheck ? 'check' : 'call') : 'raise',
     to: rootTo[a]!,
     ev: rootValues![a]!,

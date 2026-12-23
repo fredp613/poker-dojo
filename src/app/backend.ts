@@ -1,12 +1,14 @@
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from '@simplewebauthn/browser';
-import type { NewInvite } from '../auth/invites';
+import type { AdminKey, InviteRole, NewInvite } from '../auth/invites';
 import type { Hand, Invite, Profile, Session } from '../db/schema';
 
 export interface Me {
   id: string;
   username: string;
-  role: 'root' | 'player';
+  role: 'root' | 'admin' | 'player';
 }
+/** Root and admins can invite. */
+export const canInvite = (m: Me) => m.role !== 'player';
 
 export interface Snapshot {
   profile: Profile;
@@ -28,10 +30,16 @@ export interface Backend {
   login(username: string, password: string): Promise<PublicKeyCredentialRequestOptionsJSON>;
   loginPasskey(r: AuthenticationResponseJSON): Promise<Me>;
   loginRoot(breakGlass: string): Promise<Me>;
-  checkInvite(token: string): Promise<{ expiresAt: number }>;
+  checkInvite(token: string): Promise<{ expiresAt: number; role: InviteRole }>;
   redeem(i: { token: string; code: string; username: string; password: string }): Promise<PublicKeyCredentialCreationOptionsJSON>;
   redeemPasskey(r: RegistrationResponseJSON): Promise<Me>;
+  /** Turn the signed-in account into an admin with an admin invitation. */
+  upgrade(i: { token: string; code: string; password: string }): Promise<Me>;
   logout(): Promise<void>;
+
+  /** An admin's signing key, locked with their password. */
+  adminKey(): Promise<AdminKey | null>;
+  saveAdminKey(k: AdminKey): Promise<void>;
 
   invites(): Promise<Invite[]>;
   addInvite(i: NewInvite, note: string): Promise<void>;
