@@ -194,10 +194,10 @@ export async function createStage3D(deck: DeckStyle): Promise<Stage> {
           return pose({ x: x + (c.index - mid) * step, y: p.z + (top ? 0.42 : -0.34), z: 0.012 + c.index * 0.01 + (c.shown ? 0.1 : 0), s, flip: c.up || c.shown ? 1 : 0, rot: c.shown ? 0 : (c.index - mid) * -0.08, tilt: c.shown ? 0.25 : 0 });
         },
         bet: (s) => {
-          if (s === 0) return pose({ x: 0, y: half.z - CARD_H * heroS * 0.62 - 0.62 });
+          if (s === 0) return pose({ x: 0, y: half.z - CARD_H * heroS * 0.62 - 0.85 });
           const p = at(s, 1);
           const side = Math.abs(p.x) > half.x * 0.4;
-          return side ? pose({ x: p.x * (tall ? 0.42 : 0.6), y: p.z * 0.96 + (tall ? 0.42 : 0.02) }) : pose({ x: half.x * 0.34, y: p.z * 0.64 });
+          return side ? pose({ x: p.x * (tall ? 0.42 : 0.6), y: p.z * 0.96 + (tall ? (p.z < 0 ? 0.72 : -0.25) : 0.02) }) : pose({ x: half.x * 0.34, y: p.z * 0.64 });
         },
         bank: (s) => {
           const p = at(s, 1);

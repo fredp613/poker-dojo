@@ -20,6 +20,30 @@ function explain(e: unknown): string {
   return (e as Error)?.message || 'Something went wrong. Try again.';
 }
 
+/**
+ * Safari only opens the passkey prompt straight after a tap, and hashing a password takes long
+ * enough to lose that. When a prompt is refused or cancelled, offer a button that opens it at once.
+ */
+async function withRetry<T>(form: HTMLFormElement, err: HTMLElement, label: string, ask: () => Promise<T>): Promise<T> {
+  try {
+    return await ask();
+  } catch (e) {
+    if ((e as Error)?.name !== 'NotAllowedError') throw e;
+  }
+  say(err, 'Your device did not open the passkey step, or it was cancelled.');
+  return new Promise((ok, no) => {
+    const b = h('button', { class: 'btn primary', type: 'button', 'data-testid': 'passkey-retry', onclick: () => {
+      say(err, '');
+      ask().then((x) => (b.remove(), ok(x)), (e) => {
+        if ((e as Error)?.name === 'NotAllowedError') return say(err, explain(e));
+        b.remove();
+        no(e);
+      });
+    } }, label);
+    form.append(b);
+  });
+}
+
 function working(form: HTMLFormElement, on: boolean, text = '') {
   const b = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
   if (on) {
@@ -42,7 +66,7 @@ export function signInScreen(api: Backend, enter: (m: Me) => Promise<void>, go: 
     working(form, true, 'Checking');
     try {
       const optionsJSON = await api.login(String(f.get('username')), String(f.get('password')));
-      await enter(await api.loginPasskey(await startAuthentication({ optionsJSON })));
+      await enter(await api.loginPasskey(await withRetry(form, err, 'Use my passkey', () => startAuthentication({ optionsJSON }))));
     } catch (x) {
       say(err, explain(x));
     } finally {
@@ -106,7 +130,7 @@ export function redeemScreen(api: Backend, token: string, enter: (m: Me) => Prom
     working(form, true, 'Checking your invitation');
     try {
       const optionsJSON = await api.redeem({ token: token || useLink(String(f.get('link'))), code: String(f.get('code')), username, password });
-      await enter(await api.redeemPasskey(await startRegistration({ optionsJSON })));
+      await enter(await api.redeemPasskey(await withRetry(form, err, 'Create my passkey', () => startRegistration({ optionsJSON }))));
     } catch (x) {
       say(err, explain(x));
     } finally {

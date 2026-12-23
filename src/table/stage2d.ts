@@ -96,7 +96,7 @@ export async function createStage2D(deck: DeckStyle): Promise<Stage> {
           const q = at(s, 1);
           // Side bets sit beside the seat, clear of the board.
           const side = Math.abs(q.x - geo.cx) > geo.rx * 0.4;
-          return side ? pose({ x: q.x + Math.sign(geo.cx - q.x) * (tall ? 68 : 84), y: q.y + (tall ? 4 : 0) }) : pose({ x: q.x + (tall ? 62 : 90), y: q.y + (tall ? 44 : 34) });
+          return side ? pose({ x: q.x + Math.sign(geo.cx - q.x) * (tall ? 68 : 84), y: q.y + (tall ? (q.y < geo.cy ? 30 : -6) : 0) }) : pose({ x: q.x + (tall ? 62 : 90), y: q.y + (tall ? 44 : 34) });
         },
         bank: (s) => pose({ ...plates[s]!, s: 0.6, a: 0, z: 1 }),
         button: (s) => {

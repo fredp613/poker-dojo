@@ -49,8 +49,9 @@ test('root invites a friend, who joins on another device with a password and pas
   await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
   await signIn(PASS);
   await expect(p.getByRole('alert')).toBeVisible({ timeout: 60_000 });
+  // A refused prompt can be retried with one tap, without typing the password again.
   await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true });
-  await signIn(PASS);
+  await p.getByTestId('passkey-retry').click();
   await expect(p.getByRole('heading', { name: 'Pick a game' })).toBeVisible();
 
   // The invitation cannot be used twice here.
