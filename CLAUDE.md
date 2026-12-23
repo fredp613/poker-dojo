@@ -1,0 +1,37 @@
+# Poker Dojo
+
+Poker practice app. Read `README.md` for features and `docs/architecture.md` for structure.
+
+## Commands
+
+- `npm run typecheck`, `npm test`, `npm run test:e2e`. Run all three before pushing; `main` deploys itself.
+- `npx vitest run tests/unit/engine.test.ts` for one file.
+- Install with `npm install --legacy-peer-deps` (drizzle-orm lists optional peers that conflict).
+
+## Rules that keep this working
+
+- `src/core` stays pure: no DOM, storage, `Date` or `Math.random`. Randomness comes in as an `Rng`.
+- AI, odds and hints only ever see `viewFor(state, seat)`. Never pass them a raw `GameState`.
+- `GameState` is saved as JSON. If its shape changes, bump `v` and handle old saves in `readSave`.
+- All SQL goes in `src/db/store.ts` and must work on both drivers. After editing `schema.ts`, run `npm run db:generate` and commit `drizzle/` and `src/db/migrations.ts`. Never edit a released migration.
+- Scores from `eval.ts` are "higher wins" for every game, including low ones.
+- Changing `src/core/ai`? Run `npm run calibrate` and update `docs/calibration.md`. Level order must hold.
+- Text goes through `h()` as text nodes. Do not use `innerHTML` with anything a person typed.
+- A new CDN library needs an entry in `vite.config.ts` (URL, hash, external) and in the service worker rules if it is not on jsDelivr.
+
+## Secrets
+
+- `.root-secret` is the break-glass key. It is git-ignored. Never commit, print or paste it.
+- `src/config/root-trust.json` is public by design. Only `npm run root:rotate` may change it, and that cancels all open invitations.
+- `tests/e2e/test-break-glass.txt` opens only the `dist-e2e` build. Never point the real build at `test-trust.json`.
+
+## Style
+
+- Interface text: plain words, sentence case, says what happens. No shouting labels.
+- Colours are the variables at the top of `src/ui/styles.css`. Phone first: check 390 px wide and landscape.
+- Only open-source dependencies with a permissive licence. Art must be CC0 or credited.
+
+## Helpers
+
+Agents in `.claude/agents`: `rules-referee`, `ai-tuner`, `table-designer`, `security-reviewer`.
+Skills in `.claude/skills`: `poker-rules`, `tune-bots`, `release`.

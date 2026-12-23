@@ -1,0 +1,38 @@
+import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from '@simplewebauthn/browser';
+import type { NewInvite } from '../auth/invites';
+import type { Hand, Invite, Profile, Session } from '../db/schema';
+import { type Backend, type Me, type Snapshot, UserError } from './backend';
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const r = await fetch(`./api/${path}`, {
+    method, credentials: 'same-origin',
+    headers: { 'content-type': 'application/json', 'x-requested-with': 'poker-dojo' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new UserError(data.error ?? 'The server did not answer. Try again.');
+  return data as T;
+}
+
+export class ServerBackend implements Backend {
+  readonly kind = 'server' as const;
+  init = () => call<{ me: Me | null }>('GET', 'me').then((r) => r.me);
+  login = (username: string, password: string) => call<PublicKeyCredentialRequestOptionsJSON>('POST', 'login', { username, password });
+  loginPasskey = (r: AuthenticationResponseJSON) => call<Me>('POST', 'login/passkey', r);
+  loginRoot = (breakGlass: string) => call<Me>('POST', 'login/root', { breakGlass });
+  checkInvite = (token: string) => call<{ expiresAt: number }>('POST', 'redeem/check', { token });
+  redeem = (i: { token: string; code: string; username: string; password: string }) => call<PublicKeyCredentialCreationOptionsJSON>('POST', 'redeem', i);
+  redeemPasskey = (r: RegistrationResponseJSON) => call<Me>('POST', 'redeem/passkey', r);
+  logout = () => call<void>('POST', 'logout', {});
+  invites = () => call<Invite[]>('GET', 'invites');
+  addInvite = (i: NewInvite, note: string) => call<void>('POST', 'invites', { token: i.token, note });
+  revokeInvite = (id: string) => call<void>('POST', `invites/${encodeURIComponent(id)}/revoke`, {});
+  snapshot = () => call<Snapshot>('GET', 'snapshot');
+  hands = () => call<Hand[]>('GET', 'hands');
+  saveProfile = (p: Partial<Omit<Profile, 'userId'>>) => call<void>('PATCH', 'profile', p);
+  addSession = (s: Omit<Session, 'userId'>) => call<void>('POST', 'sessions', s);
+  addHand = (h: Omit<Hand, 'userId'>) => call<void>('POST', 'hands', h);
+  putSave = (state: unknown) => call<void>('PUT', 'save', { state });
+  clearSave = () => call<void>('DELETE', 'save');
+  resetProgress = () => call<void>('POST', 'reset', {});
+}

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-e2e/
+.root-secret
+data/
+*.sqlite
+*.sqlite-*
+.env
+.env.*
+!.env.example
+coverage/
+test-results/
+playwright-report/
+.DS_Store
+*.log
+.claude/settings.local.json

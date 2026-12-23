@@ -1,0 +1,12 @@
+{
+  "publicKey": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "Q-fCkNxXvzlxIvvm78RTvesHU9ak7aNMq28G6du0v38",
+    "y": "rl1tyU1XGGENGjKeZokzl920j1IyWBYp0Tf0J5JQhJg"
+  },
+  "salt": "QNa5f9KdEkELcbEBIKWXDQ",
+  "iv": "0hUpoSAdWolDG0PX",
+  "sealed": "iXZNGXmNxbOCx8Xf7dFS7EBowurRTYqYYf-LSzNPgnKNZYAXtJOJtu1-jDvrwsN9OyXoSP6RNLUNEc-4srwcbaDlQWCGxgt7NdNgVj-yYAj1PHd3R2PJZYz-vDCEN0rXFYr36NrGPOXQ4kyBlNUl52q5nhSTid03h3TOsYsv4ma_dMCE9fOHfWMEOtZJULAyiBk3sZn1omsEsw",
+  "rounds": 600000
+}

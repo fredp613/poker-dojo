@@ -1,0 +1,82 @@
+# Poker Dojo
+
+Practise ten poker games against AI opponents, on a 2D or 3D table, with coaches, live odds, graded decisions and an Elo-style rating. Play money only.
+
+**Play:** https://fredp613.github.io/poker-dojo/ (by invitation)
+
+## What is in it
+
+- **Ten games:** No-Limit, Limit and Short Deck Hold'em, Pot-Limit Omaha, Five-Card Omaha, Omaha Hi-Lo, Seven-Card Stud, Razz, Five-Card Draw, 2-7 Triple Draw.
+- **Two modes:** single-table tournaments with rising blinds, and cash games with fixed stakes, rebuys and cash-out. Each has its own rating.
+- **Five opponent levels**, from a loose home game to a real-time solver.
+- **Eight ranked coaches.** They unlock as your best rating rises, and later ones show more of the numbers.
+- **Live help you can switch off:** win percentage, a chip-tray evaluation bar, price to call, outs, chances of each hand.
+- **Decision grading:** every choice is rated from Best to Blunder with its estimated cost, and each game gets a score out of 100.
+- **Statistics:** rating history, accuracy, hands entered, aggression, showdowns, leaks, hand reviews.
+- **Saved after every move.** Installs to a phone's home screen and works offline.
+
+## Run it
+
+Needs Node 22 or later.
+
+```sh
+npm install --legacy-peer-deps
+npm run dev          # browser-only version with hot reload
+npm run build && npm start   # Express version at http://localhost:3000
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Unit, property and API tests |
+| `npm run test:e2e` | Browser tests (needs `npx playwright install chromium` once) |
+| `npm run test:all` | Types, all tests, production build |
+| `npm run calibrate` | Plays the bot levels against each other |
+| `npm run db:generate` | New migration after editing `src/db/schema.ts` |
+| `npm run art` | Re-render cards and portraits |
+| `npm run root:rotate` | Replace the root key. Cancels every unused invitation |
+
+## One codebase, two homes
+
+| | GitHub Pages | Express server |
+| --- | --- | --- |
+| Database | SQLite in WebAssembly (sql.js), kept in the browser's IndexedDB | SQLite file (better-sqlite3) |
+| ORM and queries | Drizzle, `src/db/store.ts` | The same file |
+| Sign-in | Checked in the browser | Passport: password, passkey and root strategies |
+| Progress | Stays on one device; move it with a backup file | Follows the account |
+
+GitHub Pages only serves files, so Express and Passport cannot run there. The page has a `<meta name="backend">` tag that says which home it is in; Express changes it when it serves the page. See [docs/architecture.md](docs/architecture.md).
+
+### Hosting the server version
+
+Set the values in `.env.example` (as environment variables), run `npm run build`, then `npm start` behind HTTPS. `ORIGIN` must match the public address, because passkeys are tied to it.
+
+## Accounts and invitations
+
+1. Root signs in with the **break-glass key** (Sign in, then Break-glass access).
+2. The Invite tab makes a **link** and a separate **code**, valid for 1, 7 or 30 days.
+3. The person opens the link, enters the code, picks a username and password, and must add a passkey. The account is not created until the passkey is confirmed.
+4. Signing in needs both the password and the passkey.
+
+The break-glass key is never in the repository. What is there (`src/config/root-trust.json`) is root's public key, and a signing key encrypted with the break-glass key.
+
+### Know the limits of the Pages version
+
+- **It keeps honest people out, not determined ones.** All checks run in the visitor's browser, so someone technical could bypass them on their own device. They would reach an empty copy of the game: nobody else's data is on the site. Use the server version if access control has to hold.
+- **An invitation is single-use per device,** because no server exists to remember it was used. To cancel one everywhere, add its ID to `public/revoked.json`.
+- **Browsers can clear stored data.** Safari may do so after seven days without a visit unless the app is on the home screen. Settings has a backup button.
+
+## How the AI works
+
+- **Evaluator:** bitmask evaluator for high, short-deck, ace-to-five, deuce-to-seven and eight-or-better hands. Tested against the exact count of all 2,598,960 five-card hands and against `pokersolver`.
+- **Hand reading:** deals opponents hundreds of possible hands and weights them with Bayes' rule by how well each fits their betting.
+- **Levels 1 to 3:** Monte Carlo equity against pot odds, with shrinking amounts of human error.
+- **Levels 4 and 5, coaches and grading:** CFR+ (Tammelin, 2014), solved live for the current betting round, over sampled ranges. Level 5 also applies ICM prize pressure in tournaments.
+- **No peeking:** bots, odds and hints only receive `viewFor()`, which strips hidden cards and the deck. A test proves hidden cards cannot change a decision.
+
+The solver looks at one betting round at a time and approximates later ones, so treat its values as strong guidance, not exact truth. Measured results are in [docs/calibration.md](docs/calibration.md).
+
+## Credits
+
+All open source. Card faces by [Adrian Kennard](https://www.me.uk/cards/) (CC0). Portraits from [Notionists](https://heyzoish.gumroad.com/l/notionists) by Zoish via DiceBear (CC0). [PixiJS](https://pixijs.com), [Three.js](https://threejs.org), [sql.js](https://sql.js.org), [Drizzle](https://orm.drizzle.team), [Passport](https://www.passportjs.org), [SimpleWebAuthn](https://simplewebauthn.dev). Fonts: Rokkitt and Instrument Sans (OFL).
+
+MIT licence. Practice only: no real money, no prizes.

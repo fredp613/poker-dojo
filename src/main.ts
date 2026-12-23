@@ -1,0 +1,92 @@
+import './ui/styles.css';
+import type { Backend, Me } from './app/backend';
+import { App } from './app/app';
+import { LocalBackend } from './app/local-backend';
+import { ServerBackend } from './app/server-backend';
+import { loadSql } from './app/sql';
+import trust from './config/root-trust.json';
+import { coachesScreen } from './ui/coaches';
+import { h, icon, type ICONS } from './ui/dom';
+import { redeemScreen, rootScreen, signInScreen } from './ui/gate';
+import { forgetKey, invitesScreen } from './ui/invites';
+import { lobbyScreen } from './ui/lobby';
+import { settingsScreen } from './ui/settings';
+import { statsScreen } from './ui/stats';
+import { TableScreen } from './ui/table-screen';
+
+const root = document.getElementById('app')!;
+let api: Backend;
+let app: App | null = null;
+let table: TableScreen | null = null;
+
+const go = (route: string) => {
+  if (location.hash === `#/${route}`) route_();
+  else location.hash = `#/${route}`;
+};
+
+async function enter(me: Me) {
+  app = new App(api, go);
+  await app.load(me);
+  go('play');
+}
+
+const TABS: [string, string, keyof typeof ICONS][] = [['play', 'Play', 'play'], ['coaches', 'Coaches', 'coach'], ['stats', 'Stats', 'stats'], ['settings', 'Settings', 'settings']];
+
+function shell(active: string, screen: HTMLElement) {
+  const tabs = app!.me.role === 'root' ? [...TABS, ['invites', 'Invite', 'invite'] as const] : TABS;
+  root.replaceChildren(h('div', { class: 'shell' }, h('nav', { class: 'tabs', 'aria-label': 'Main' }, tabs.map(([r, label, i]) => h('a', { href: `#/${r}`, 'aria-current': r === active ? 'page' : undefined, 'data-testid': `tab-${r}` }, icon(i), h('span', null, label)))), screen));
+  scrollTo(0, 0);
+}
+
+function route_() {
+  const [name = '', ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+  if (table) {
+    table.destroy();
+    table = null;
+  }
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  if (name === 'signin') {
+    app = null;
+    forgetKey();
+  }
+  if (name === 'redeem') return root.replaceChildren(redeemScreen(api, rest.join('/'), enter, go));
+  if (!app) return root.replaceChildren(name === 'root' ? rootScreen(api, enter, go) : signInScreen(api, enter, go));
+  switch (name) {
+    case 'table':
+      if (!app.save) return go('play');
+      table = new TableScreen(app, app.save);
+      root.replaceChildren(table.el);
+      void table.start();
+      return;
+    case 'coaches':
+      return shell(name, coachesScreen(app));
+    case 'stats':
+      return shell(name, statsScreen(app));
+    case 'settings':
+      return shell(name, settingsScreen(app));
+    case 'invites':
+      return app.me.role === 'root' ? shell(name, invitesScreen(app)) : go('play');
+    default:
+      return shell('play', lobbyScreen(app));
+  }
+}
+
+async function boot() {
+  const mode = document.querySelector<HTMLMetaElement>('meta[name=backend]')?.content;
+  api = mode === 'server' ? new ServerBackend() : new LocalBackend(await loadSql(), trust);
+  const me = await api.init();
+  if (me) {
+    app = new App(api, go);
+    await app.load(me);
+  }
+  addEventListener('hashchange', route_);
+  route_();
+  if ('serviceWorker' in navigator && import.meta.env.PROD) void navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+boot().catch((e) => {
+  console.error(e);
+  root.replaceChildren(h('main', { class: 'gate' }, h('div', { class: 'gate-panel' }, h('h1', null, 'Poker Dojo could not start'),
+    h('p', null, 'It needs a connection the first time, to download the game engine and database. Check your connection, then reload.'),
+    h('button', { class: 'btn primary', onclick: () => location.reload() }, 'Reload'))));
+});

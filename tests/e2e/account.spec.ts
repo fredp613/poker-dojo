@@ -1,0 +1,115 @@
+import { addAuthenticator, asRoot, expect, localCdn, test, TEST_BREAK_GLASS } from './fixtures';
+import { finishHand, quick, startGame } from './play';
+
+const PASS = 'river rat on tilt';
+
+test('root invites a friend, who joins on another device with a password and passkey', async ({ page, browser, baseURL }) => {
+  await asRoot(page);
+  await page.getByTestId('tab-invites').click();
+  await page.getByLabel('Who is it for?').fill('Sam');
+  await page.getByTestId('make-invite').click();
+  const link = await page.getByTestId('invite-link').inputValue();
+  const code = await page.getByTestId('invite-code').innerText();
+  expect(link).toContain('/poker-dojo/#/redeem/');
+  expect(link).not.toContain(code);
+  await expect(page.getByText('Open until')).toBeVisible();
+
+  const device = await browser.newContext({ baseURL });
+  const p = await device.newPage();
+  await localCdn(p);
+  const { cdp, authenticatorId } = await addAuthenticator(p);
+  await p.goto(link);
+  await expect(p.getByText('Your invitation is good until')).toBeVisible();
+  const join = async (c: string, again = PASS) => {
+    await p.getByLabel('Invitation code').fill(c);
+    await p.getByLabel('Choose a username').fill('sam');
+    await p.getByLabel('Choose a password').fill(PASS);
+    await p.getByLabel('Type it again').fill(again);
+    await p.getByRole('button', { name: 'Create account and passkey' }).click();
+  };
+  await join(code, 'something else entirely');
+  await expect(p.getByRole('alert')).toHaveText('The two passwords are different.');
+  await join('AAAA-AAAA');
+  await expect(p.getByRole('alert')).toContainText('does not match');
+  await join(code.toLowerCase());
+  await expect(p.getByRole('heading', { name: 'Pick a game' })).toBeVisible();
+  expect((await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials).toHaveLength(1);
+  await expect(p.getByTestId('tab-invites')).toHaveCount(0);
+
+  // Signing back in needs both the password and the passkey.
+  await p.getByTestId('tab-settings').click();
+  await p.getByTestId('signout').click();
+  const signIn = async (pw: string) => {
+    await p.getByLabel('Username').fill('Sam');
+    await p.getByLabel('Password').fill(pw);
+    await p.getByRole('button', { name: 'Sign in with passkey' }).click();
+  };
+  await signIn('wrong password here');
+  await expect(p.getByRole('alert')).toContainText('wrong');
+  await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
+  await signIn(PASS);
+  await expect(p.getByRole('alert')).toBeVisible({ timeout: 60_000 });
+  await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true });
+  await signIn(PASS);
+  await expect(p.getByRole('heading', { name: 'Pick a game' })).toBeVisible();
+
+  // The invitation cannot be used twice here.
+  await p.getByTestId('tab-settings').click();
+  await p.getByTestId('signout').click();
+  await p.goto(link);
+  await expect(p.getByRole('alert')).toContainText('already been used');
+  await device.close();
+});
+
+test('a reload right after signing in keeps the account', async ({ page }) => {
+  await asRoot(page);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Pick a game' })).toBeVisible();
+});
+
+test('bad links and bad keys get clear answers', async ({ page }) => {
+  await page.goto('./#/redeem/not.real');
+  await expect(page.getByRole('alert')).toHaveText('This invitation link is not valid. Ask for a new one.');
+  await page.goto('./#/root');
+  await page.getByLabel('Break-glass key').fill('ABCDE-FGHJK');
+  await page.getByRole('button', { name: 'Sign in as root' }).click();
+  await expect(page.getByRole('alert')).toHaveText('That break-glass key is not right.');
+  // Protected screens fall back to sign-in.
+  await page.goto('./#/invites');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('games, ratings and settings survive a reload, and move with a backup', async ({ page, browser, baseURL }) => {
+  await asRoot(page);
+  await quick(page);
+  await startGame(page, { players: 2 });
+  await finishHand(page);
+  const stack = await page.getByTestId('my-stack').innerText();
+  await page.waitForTimeout(700);
+  await page.reload();
+  await expect(page.locator('.felt canvas')).toBeVisible();
+  await expect(page.getByTestId('my-stack')).toHaveText(stack);
+  await page.getByTestId('leave').click();
+  await page.getByTestId('save-leave').click();
+  await expect(page.getByTestId('resume')).toBeVisible();
+  await page.getByTestId('tab-stats').click();
+  await expect(page.locator('.recent li')).toHaveCount(1); // counted once despite the reload
+
+  await page.getByTestId('tab-settings').click();
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('backup').click()]);
+  const path = await file.path();
+  const other = await browser.newContext({ baseURL });
+  const p = await other.newPage();
+  await localCdn(p);
+  await p.goto('./#/signin');
+  await p.locator('#restore').setInputFiles('package.json');
+  await expect(p.getByRole('alert')).toContainText('not a Poker Dojo backup');
+  await p.locator('#restore').setInputFiles(path);
+  await expect(p.locator('.toast')).toContainText('Backup restored');
+  await p.goto('./#/root');
+  await p.getByLabel('Break-glass key').fill(TEST_BREAK_GLASS);
+  await p.getByRole('button', { name: 'Sign in as root' }).click();
+  await p.getByTestId('resume').click();
+  await expect(p.getByTestId('my-stack')).toHaveText(stack);
+  await other.close();
+});

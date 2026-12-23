@@ -1,0 +1,679 @@
+import type { Analysis, Odds } from '../core/ai/analysis';
+import { cardLabel, cardToString, RANKS, suitOf, SUIT_GLYPHS } from '../core/cards';
+import { act, type Action, type GameEvent, legal, type Legal, potTotal, reload, startHand, viewFor } from '../core/engine';
+import { CATEGORY_NAMES } from '../core/eval';
+import { coachById, hint, reaction } from '../core/coaches';
+import { judge } from '../core/ai/analysis';
+import { levelAt } from '../core/tournament';
+import { describeHand, VARIANTS } from '../core/variants';
+import type { DecisionRecord } from '../db/schema';
+import type { App } from '../app/app';
+import { closeGame, closeHand, gradeDecision, money, resultText, type SavedGame } from '../app/session';
+import { PACE, standingHelp } from '../app/settings';
+import { Show } from '../table/show';
+import type { Stage } from '../table/pose';
+import { confirmSheet, face, h, icon, sheet, toast } from './dom';
+import { rack } from './rack';
+import { gradeMark, handReview } from './review';
+import { settingsForm } from './settings';
+import { play, setSound } from './sound';
+import { endingScreen } from './ending';
+
+interface Plate {
+  el: HTMLElement;
+  stack: HTMLElement;
+  note: HTMLElement;
+  betEl: HTMLElement;
+  chips: number;
+  bet: number;
+}
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+export class TableScreen {
+  readonly el: HTMLElement;
+  private felt = h('div', { class: 'felt' });
+  private over = h('div', { class: 'overlay' });
+  private potEl = h('div', { class: 'pot-label', 'data-testid': 'pot' });
+  private title = h('strong');
+  private sub = h('span', { 'data-testid': 'level' });
+  private dock = h('section', { class: 'dock', 'aria-label': 'Your turn' });
+  private say = h('p', { class: 'sr', 'aria-live': 'polite', 'data-testid': 'say' });
+  private cardsText = h('p', { class: 'sr', 'data-testid': 'cards' });
+  private viewBtn = h('button', { class: 'pill', 'data-testid': 'view', onclick: () => void this.switchView() });
+  private bar = rack();
+  private readout = h('p', { class: 'readout', 'data-testid': 'readout' });
+  private hand = h('div', { class: 'me' });
+  private controls = h('div', { class: 'controls', 'data-testid': 'controls' });
+  private coachLine = h('p', { class: 'coach-line', hidden: true });
+  private plates = new Map<number, Plate>();
+  private show: Show | null = null;
+  private dead = false;
+  private rushing = false;
+  private decisions: Promise<DecisionRecord | null>[] = [];
+  private pending: { analysis: Promise<Analysis>; at: string } | null = null;
+  private lastOdds: Odds | null = null;
+  private marked = new Set<number>();
+  private potShown = 0;
+  private handBb = 0;
+  private observer: ResizeObserver;
+  private askedHint = false;
+  private lastRecords: DecisionRecord[] = [];
+  private switching = false;
+  private size = '';
+
+  constructor(private app: App, private saved: SavedGame) {
+    const v = VARIANTS[this.g.variant];
+    this.title.textContent = v.name;
+    this.el = h('main', { class: 'table-screen' },
+      h('header', { class: 'tbar' },
+        h('button', { class: 'round', 'aria-label': 'Leave the table', 'data-testid': 'leave', onclick: () => this.leave() }, icon('back')),
+        h('div', { class: 'tinfo' }, this.title, this.sub),
+        this.viewBtn,
+        h('button', { class: 'round', 'aria-label': 'Table settings and rules', onclick: () => this.menu() }, icon('more'))),
+      this.felt, this.dock);
+    this.felt.append(this.over);
+    this.over.append(this.potEl);
+    const sized = v.structure !== 'FL';
+    this.dock.append(this.bar.el, this.readout, this.hand, h('div', { class: `slot ${sized ? 'tall' : ''}` }, this.coachLine, this.controls), this.say, this.cardsText);
+    this.observer = new ResizeObserver(() => this.resize());
+    setSound(app.settings.sound);
+  }
+
+  private get g() {
+    return this.saved.g;
+  }
+  private get me() {
+    return this.g.seats[this.g.hero]!;
+  }
+  private fmt = (n: number) => money(this.g, n);
+
+  async start() {
+    this.buildPlates();
+    this.switching = true;
+    await this.mount();
+    this.switching = false;
+    this.observer.observe(this.felt);
+    this.syncText();
+    void this.loop();
+  }
+
+  private async mount(): Promise<void> {
+    const kind = this.app.settings.view;
+    let stage: Stage;
+    try {
+      stage = kind === '3d' ? await (await import('../table/stage3d')).createStage3D(this.app.settings.deck) : await (await import('../table/stage2d')).createStage2D(this.app.settings.deck);
+    } catch (e) {
+      console.error(e);
+      if (kind === '3d') {
+        toast('The 3D table could not start on this device. Using 2D.');
+        this.app.set('view', '2d');
+        return this.mount();
+      }
+      this.felt.prepend(h('p', { class: 'problem' }, 'The table could not be drawn. Check that WebGL is on in your browser and that you are online for the first load.'));
+      return;
+    }
+    this.felt.prepend(stage.canvas);
+    stage.canvas.setAttribute('aria-hidden', 'true');
+    this.felt.dataset.view = kind;
+    stage.setBack(this.app.settings.back);
+    this.show = new Show(stage, () => this.g, { on: (e) => this.onEvent(e), layout: () => this.place() });
+    this.show.speed = this.speed();
+    this.viewBtn.textContent = kind === '3d' ? '2D' : '3D';
+    this.viewBtn.setAttribute('aria-label', kind === '3d' ? 'Switch to the 2D table' : 'Switch to the 3D table');
+    this.resize(true);
+  }
+
+  private speed() {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return calm || this.rushing ? 0 : PACE[this.app.settings.pace];
+  }
+
+  private async switchView() {
+    if (this.switching) return;
+    this.switching = true;
+    this.app.set('view', this.app.settings.view === '3d' ? '2d' : '3d');
+    this.show?.destroy();
+    this.show = null;
+    this.felt.querySelector('canvas')?.remove();
+    await this.mount();
+    this.syncText();
+    if (this.marked.size) this.show!.markDiscards(this.g.hero, this.marked);
+    this.switching = false;
+  }
+
+  private resize(force = false) {
+    const r = this.felt.getBoundingClientRect();
+    const size = `${Math.round(r.width)}x${Math.round(r.height)}`;
+    if (!this.show || r.width < 10 || (size === this.size && !force)) return;
+    this.size = size;
+    const v = VARIANTS[this.g.variant];
+    this.show.stage.resize(r.width, r.height, this.g.seats.length, v.family === 'stud' ? 7 : v.hole);
+    this.show.sync();
+  }
+
+  // --- Labels over the table -----------------------------------------------------------
+  private buildPlates() {
+    for (const s of this.g.seats) {
+      const stack = h('span', { class: 'stack' });
+      const note = h('span', { class: 'note' });
+      const el = h('div', { class: `plate ${s.id === this.g.hero ? 'hero' : ''}`, 'data-testid': `seat-${s.id}` },
+        s.id === this.g.hero ? null : face(s.avatar), h('div', { class: 'who' }, h('span', { class: 'name' }, s.name), stack), note);
+      const betEl = h('div', { class: 'bet-label', hidden: true });
+      this.over.append(betEl);
+      if (s.id !== this.g.hero) this.over.append(el);
+      this.plates.set(s.id, { el, stack, note, betEl, chips: s.stack, bet: 0 });
+    }
+  }
+
+  private place() {
+    if (!this.show) return;
+    const st = this.show.stage;
+    for (const [id, p] of this.plates) {
+      const spot = this.show.spot(id);
+      const a = st.plate(spot);
+      if (id !== this.g.hero) {
+        const x = Math.max(41, Math.min(this.felt.clientWidth - 41, a.x));
+        p.el.style.transform = `translate(${x}px, ${Math.max(30, a.y)}px) translate(-50%, -50%)`;
+      }
+      const b = st.project(st.layout.bet(spot));
+      p.betEl.style.transform = `translate(${b.x}px, ${b.y + 15}px) translate(-50%, 0)`;
+    }
+    const pot = st.project(st.layout.pot);
+    this.potEl.style.transform = `translate(${pot.x}px, ${pot.y + 14}px) translate(-50%, 0)`;
+    this.discardButtons();
+  }
+
+  /** Read everything straight from the game: used on load and after each hand. */
+  private syncText() {
+    const g = this.g;
+    for (const s of g.seats) {
+      const p = this.plates.get(s.id)!;
+      p.chips = s.stack;
+      p.bet = s.bet;
+      p.note.textContent = s.out ? `Out, ${ordinal(s.place)}` : s.last;
+    }
+    this.potShown = g.phase === 'done' || g.phase === 'over' ? 0 : potTotal(g) - g.seats.reduce((a, s) => a + s.bet, 0);
+    this.paint();
+  }
+
+  private paint() {
+    const g = this.g;
+    for (const [id, p] of this.plates) {
+      const s = g.seats[id]!;
+      p.stack.textContent = this.fmt(p.chips);
+      p.el.classList.toggle('folded', s.folded && g.handNo > 0);
+      p.el.classList.toggle('out', s.out);
+      p.el.classList.toggle('turn', g.toAct === id && (g.phase === 'bet' || g.phase === 'draw'));
+      p.betEl.hidden = p.bet === 0;
+      p.betEl.textContent = this.fmt(p.bet);
+    }
+    this.potEl.hidden = this.potShown === 0;
+    this.potEl.textContent = `Pot ${this.fmt(this.potShown)}`;
+    const st = g.stakes;
+    const v = VARIANTS[g.variant];
+    const stakes = v.family === 'stud' || v.structure === 'FL' ? `Bets ${this.fmt(st.bb)} and ${this.fmt(st.bb * 2)}` : v.id === 'short' ? `Blind ${this.fmt(st.bb)}, ante ${this.fmt(Math.round(st.bb / 2))}` : `Blinds ${this.fmt(st.sb)}/${this.fmt(st.bb)}${st.ante ? `, ante ${st.ante}` : ''}`;
+    if (g.mode === 'tournament') {
+      const left = g.handsPerLevel - ((Math.max(1, g.handNo) - 1) % g.handsPerLevel) - 1;
+      this.sub.textContent = `${stakes}. ${left === 0 ? 'Up next hand' : `Up in ${left + 1} hands`}`;
+    } else this.sub.textContent = stakes;
+    const mine = this.me.folded || !this.me.hole.length ? '' : describeHand(v, this.me.hole, g.board);
+    this.hand.replaceChildren(h('span', { class: `made ${mine.length > 28 ? 'long' : ''}`, 'data-testid': 'made' }, this.me.folded && g.handNo > 0 && g.phase !== 'done' ? 'Folded' : mine), h('span', { class: 'stack', 'data-testid': 'my-stack' }, this.fmt(this.plates.get(g.hero)!.chips)));
+    this.cardsText.textContent = `Your cards: ${this.me.hole.map(cardLabel).join(', ') || 'none'}. Board: ${g.board.map(cardLabel).join(', ') || 'none'}.`;
+  }
+
+  private onEvent(e: GameEvent) {
+    const p = 'seat' in e ? this.plates.get(e.seat) : undefined;
+    const name = 'seat' in e ? (e.seat === this.g.hero ? 'You' : this.g.seats[e.seat]!.name) : '';
+    switch (e.t) {
+      case 'hand':
+        for (const s of this.g.seats) {
+          const q = this.plates.get(s.id)!;
+          q.chips = s.startStack;
+          q.bet = 0;
+          q.note.textContent = s.out ? `Out, ${ordinal(s.place)}` : '';
+          q.el.classList.remove('winner');
+        }
+        this.potShown = 0;
+        break;
+      case 'post':
+        p!.chips -= e.amount;
+        if (e.kind === 'ante') this.potShown += e.amount;
+        else p!.bet += e.amount;
+        break;
+      case 'deal':
+        play('deal');
+        break;
+      case 'action': {
+        p!.chips -= e.amount;
+        if (e.amount) p!.bet = e.to;
+        const what = e.type === 'fold' ? 'Fold' : e.type === 'check' ? 'Check' : e.allIn ? 'All in' : e.type === 'call' ? 'Call' : e.opening ? 'Bet' : 'Raise';
+        p!.note.textContent = what;
+        play(e.type === 'fold' ? 'fold' : e.type === 'check' ? 'check' : 'chips');
+        this.say.textContent = `${name}: ${what.toLowerCase()}${e.amount ? ` ${this.fmt(e.to)}` : ''}`;
+        break;
+      }
+      case 'discard':
+        p!.note.textContent = e.indexes.length ? `Drew ${e.indexes.length}` : 'Stood pat';
+        this.say.textContent = `${name}: ${p!.note.textContent.toLowerCase()}`;
+        break;
+      case 'refund':
+        p!.chips += e.amount;
+        p!.bet -= e.amount;
+        break;
+      case 'collect':
+        for (const [id, q] of this.plates) {
+          this.potShown += q.bet;
+          q.bet = 0;
+          if (!this.g.seats[id]!.folded && !this.g.seats[id]!.allIn) q.note.textContent = '';
+        }
+        break;
+      case 'board':
+        play('deal');
+        this.say.textContent = `Board: ${e.cards.map(cardLabel).join(', ')}`;
+        break;
+      case 'show':
+        p!.note.textContent = shortHand(describeHand(VARIANTS[this.g.variant], this.g.seats[e.seat]!.hole, this.g.board));
+        break;
+      case 'win':
+        this.potShown = Math.max(0, this.potShown - e.amount);
+        p!.chips += e.amount;
+        p!.el.classList.add('winner');
+        play('win');
+        break;
+      case 'level': {
+        const l = levelAt(e.level);
+        toast(`Blinds are now ${l.sb}/${l.bb}`);
+        break;
+      }
+      case 'bust':
+        p!.note.textContent = `Out, ${ordinal(e.place)}`;
+        play('bust');
+        break;
+      default:
+    }
+    this.paint();
+  }
+
+  // --- Game loop -------------------------------------------------------------------------
+  private async loop() {
+    if (this.g.phase === 'done') return void this.handOver();
+    if (this.g.phase === 'idle') await this.deal();
+    while (!this.dead) {
+      const g = this.g;
+      if (g.phase === 'done' || g.phase === 'over') return void this.handOver();
+      if (g.toAct === g.hero) {
+        await this.myTurn();
+        return; // the buttons restart the loop
+      }
+      this.idle();
+      const began = performance.now();
+      let a: Action;
+      try {
+        a = await this.app.brain.decide(viewFor(g, g.toAct));
+      } catch (e) {
+        console.error(e);
+        a = g.phase === 'draw' ? { type: 'draw', discard: [] } : legal(g).canCheck ? { type: 'check' } : { type: 'fold' };
+      }
+      if (this.dead) return;
+      const think = this.speed() * (420 + Math.random() * 500);
+      const left = think - (performance.now() - began);
+      if (left > 0) await wait(left);
+      if (this.dead) return;
+      await this.apply(a);
+    }
+  }
+
+  private async deal() {
+    this.rushing = false;
+    if (this.show) this.show.speed = this.speed();
+    this.decisions = [];
+    this.lastRecords = [];
+    this.lastOdds = null;
+    this.bar.set(null);
+    this.readout.textContent = '';
+    this.coachLine.hidden = true;
+    this.controls.replaceChildren();
+    if (this.g.mode === 'cash') for (const s of this.g.seats) if (s.bot && s.stack < this.g.startingStack * 0.4) reload(this.g, s.id);
+    const ev = startHand(this.g);
+    this.handBb = this.g.stakes.bb;
+    this.persist();
+    await this.show?.play(ev);
+    this.syncText();
+  }
+
+  private async apply(a: Action) {
+    const ev = act(this.g, a);
+    this.persist();
+    await this.show?.play(ev);
+    if (this.dead) return;
+    this.syncText();
+    if (this.g.phase !== 'done' && this.g.phase !== 'over' && this.me.folded) this.bar.set(null);
+  }
+
+  private persist() {
+    if (this.g.phase !== 'over' && !this.me.out) void this.app.api.putSave(this.saved).catch(() => toast('This game could not be saved. Check your connection.'));
+  }
+
+  private idle() {
+    const g = this.g;
+    const who = g.seats[g.toAct];
+    if (this.me.folded && !this.rushing) {
+      if (!this.controls.querySelector('.skip')) this.controls.replaceChildren(h('button', { class: 'btn skip wide', 'data-testid': 'skip', onclick: () => this.rush() }, 'Skip to the result'));
+      this.readout.textContent = `${who?.name} to act`;
+    } else {
+      this.controls.replaceChildren(h('p', { class: 'waiting' }, `${who?.name} is thinking`));
+    }
+  }
+  private rush() {
+    this.rushing = true;
+    if (this.show) this.show.speed = 0;
+    this.controls.replaceChildren();
+  }
+
+  // --- The player's turn -------------------------------------------------------------------
+  private async myTurn() {
+    const g = this.g;
+    const L = legal(g);
+    const view = viewFor(g, g.hero);
+    const S = this.app.settings;
+    this.askedHint = false;
+    // Buttons and comment share one fixed-height slot, so the table never changes size mid-hand.
+    this.coachLine.hidden = true;
+    this.marked.clear();
+    play('turn');
+    this.say.textContent = 'Your turn';
+    const coach = coachById(this.app.profile.coachId);
+    this.pending = { analysis: this.app.brain.analyse(view, g.hero, coach.effort), at: `${g.handNo}.${g.log.length}` };
+    this.pending.analysis.catch(() => {});
+    if (g.phase === 'draw') this.drawControls();
+    else this.betControls(L);
+    this.saved.meta.help = Math.max(this.saved.meta.help, standingHelp(S));
+    if (S.showWin || S.showPrice || S.showOuts || S.showFinish) {
+      this.readout.textContent = 'Working out your odds';
+      const key = this.pending.at;
+      const o = await this.app.brain.odds(view, g.hero, S.readRanges).catch(() => null);
+      if (!o || this.dead || this.pending?.at !== key) return;
+      this.lastOdds = o;
+      this.showOdds(o);
+    }
+  }
+
+  private showOdds(o: Odds) {
+    const S = this.app.settings;
+    if (S.showWin) this.bar.set(o.equity, 0, S.showPrice ? o.need : 0);
+    const bits: (string | Node)[] = [];
+    if (S.showWin) bits.push(h('b', null, `${pct(o.win)} win`), o.tie > 0.005 ? `, ${pct(o.tie)} ${VARIANTS[this.g.variant].hiLo ? 'split' : 'tie'}` : '');
+    if (S.showPrice && o.need > 0) bits.push(bits.length ? '. ' : '', `Need ${pct(o.need)} to call`);
+    if (S.showOuts && o.outs.length) bits.push(bits.length ? '. ' : '', `${o.outs.length} outs`);
+    const more = (S.showFinish && o.finish.length) || (S.showOuts && o.outs.length);
+    this.readout.replaceChildren(...bits, more ? h('button', { class: 'link', onclick: () => this.oddsSheet() }, 'Details') : '');
+  }
+
+  private oddsSheet() {
+    const o = this.lastOdds;
+    if (!o) return;
+    const S = this.app.settings;
+    sheet('Your odds', [
+      h('p', null, S.readRanges ? 'Measured against hands that fit how the others have bet.' : 'Measured against random hands.'),
+      o.outs.length && S.showOuts ? [h('h3', null, `Cards that put you ahead: ${o.outs.length}`), h('p', { class: 'cards-inline' }, o.outs.map((c) => miniCard(cardToString(c))))] : null,
+      o.finish.length && S.showFinish ? [h('h3', null, 'Where your hand ends up'), h('table', { class: 'finish' }, h('tbody', null, o.finish.map((p, i) => ({ p, i })).filter((x) => x.p > 0.004).reverse().map((x) =>
+        h('tr', null, h('th', { scope: 'row' }, CATEGORY_NAMES[x.i]!), h('td', null, h('span', { class: 'track' }, h('span', { style: { width: pct(x.p) } }))), h('td', { class: 'num' }, x.p < 0.01 ? '<1%' : pct(x.p))))))] : null,
+    ]);
+  }
+
+  private betControls(L: Legal) {
+    const g = this.g;
+    const v = VARIANTS[g.variant];
+    const kids: Node[] = [];
+    let to = L.minTo;
+    const verb = g.currentBet === 0 ? 'Bet' : g.currentBet < g.stakes.bb && v.family === 'stud' ? 'Complete to' : 'Raise to';
+    const raiseBtn = h('button', { class: 'btn primary', 'data-testid': 'raise', onclick: () => this.choose({ type: 'raise', to }) });
+    const label = () => {
+      raiseBtn.replaceChildren(to >= this.me.bet + this.me.stack ? 'All in ' : `${verb} `, h('b', null, this.fmt(to)));
+    };
+    if (L.canRaise) {
+      if (!L.fixed && L.maxTo > L.minTo) {
+        const unit = Math.max(1, Math.round(g.stakes.bb / 2));
+        const range = h('input', { type: 'range', min: String(L.minTo), max: String(L.maxTo), step: '1', value: String(L.minTo), 'aria-label': 'Amount', 'data-testid': 'amount' }) as HTMLInputElement;
+        const set = (x: number) => {
+          to = Math.max(L.minTo, Math.min(L.maxTo, Math.round(x)));
+          range.value = String(to);
+          range.setAttribute('aria-valuetext', this.fmt(to));
+          label();
+        };
+        range.addEventListener('input', () => {
+          const x = Number(range.value);
+          to = x >= L.maxTo - unit / 2 ? L.maxTo : x <= L.minTo + unit / 2 ? L.minTo : Math.round(x / unit) * unit;
+          range.setAttribute('aria-valuetext', this.fmt(to));
+          label();
+        });
+        const at = (f: number) => g.currentBet + f * (L.pot + L.toCall);
+        const presets: [string, number][] = [['Half pot', at(0.5)], ['¾ pot', at(0.75)], ['Pot', at(1)]];
+        const row = h('div', { class: 'presets' }, presets.filter(([, x]) => x < L.maxTo || v.structure === 'PL').map(([t, x]) => h('button', { class: 'chip-btn', onclick: () => set(x) }, t)),
+          v.structure === 'NL' ? h('button', { class: 'chip-btn', 'data-testid': 'allin', onclick: () => set(L.maxTo) }, 'All in') : null);
+        kids.push(h('div', { class: 'sizer' }, range, row));
+      }
+      label();
+    }
+    const coach = coachById(this.app.profile.coachId);
+    kids.push(h('div', { class: 'acts' },
+      this.app.settings.hints ? h('button', { class: 'ask', 'aria-label': `Ask ${coach.name} for a hint`, 'data-testid': 'hint', onclick: () => void this.askCoach() }, face(coach.id)) : null,
+      L.canCheck ? null : h('button', { class: 'btn', 'data-testid': 'fold', onclick: () => this.choose({ type: 'fold' }) }, 'Fold'),
+      h('button', { class: 'btn call', 'data-testid': 'call', onclick: () => this.choose({ type: L.canCheck ? 'check' : 'call' }) }, L.canCheck ? 'Check' : [L.toCall >= this.me.stack ? 'All in ' : 'Call ', h('b', null, this.fmt(L.toCall))]),
+      L.canRaise ? raiseBtn : null));
+    this.controls.replaceChildren(...kids);
+  }
+
+  private drawControls() {
+    const coach = coachById(this.app.profile.coachId);
+    const btn = h('button', { class: 'btn primary', 'data-testid': 'draw', onclick: () => this.choose({ type: 'draw', discard: [...this.marked] }) }, 'Stand pat');
+    this.controls.replaceChildren(h('p', { class: 'waiting' }, 'Tap the cards you want to swap.'), h('div', { class: 'acts' },
+      this.app.settings.hints ? h('button', { class: 'ask', 'aria-label': `Ask ${coach.name} for a hint`, 'data-testid': 'hint', onclick: () => void this.askCoach() }, face(coach.id)) : null, btn));
+    this.discardButtons();
+  }
+
+  /** Real buttons laid over the drawn cards, so swapping works by touch, keyboard and screen reader. */
+  private discardButtons() {
+    this.over.querySelectorAll('.pick').forEach((x) => x.remove());
+    if (!this.show || this.g.phase !== 'draw' || this.g.toAct !== this.g.hero) return;
+    this.show.heroSpots().forEach((p, i) => {
+      const b = h('button', { class: 'pick', 'aria-label': `Swap ${cardLabel(this.me.hole[i]!)}`, 'aria-pressed': String(this.marked.has(i)), 'data-testid': `card-${i}`, onclick: () => {
+        if (this.marked.has(i)) this.marked.delete(i);
+        else this.marked.add(i);
+        b.setAttribute('aria-pressed', String(this.marked.has(i)));
+        this.show!.markDiscards(this.g.hero, this.marked);
+        const btn = this.controls.querySelector('[data-testid=draw]')!;
+        btn.textContent = this.marked.size ? `Swap ${this.marked.size}` : 'Stand pat';
+      } });
+      b.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
+      this.over.append(b);
+    });
+  }
+
+  private async askCoach() {
+    const p = this.pending;
+    if (!p) return;
+    const coach = coachById(this.app.profile.coachId);
+    if (!this.askedHint) {
+      this.askedHint = true;
+      this.saved.meta.hints++;
+    }
+    const body = h('div', { class: 'hint' }, h('p', { class: 'waiting' }, `${coach.name.split(' ')[0]} is thinking it over`));
+    const s = sheet(coach.name, body, { cls: 'hint-sheet' });
+    const a = await p.analysis.catch(() => null);
+    if (!a) return body.replaceChildren(h('p', null, 'This spot could not be worked out. Play on and ask again next time.'));
+    const t = hint(coach, a, this.g.variant, this.g.log.length + this.g.handNo);
+    const top = Math.max(...t.lines.map((l) => l.ev));
+    const low = Math.min(...t.lines.map((l) => l.ev));
+    body.replaceChildren(
+      h('div', { class: 'hint-top' }, face(coach.id, '', 'face big'), h('div', null, h('p', { class: 'quote' }, t.opener), h('p', { class: 'advice', 'data-testid': 'advice' }, t.advice))),
+      h('p', null, t.why),
+      t.showEv && t.lines.length > 1 ? h('table', { class: 'lines' },
+        h('thead', null, h('tr', null, h('th', null, 'Play'), h('th', null, 'Worth'), t.showMix && a.kind === 'bet' ? h('th', null, 'How often') : null)),
+        h('tbody', null, t.lines.map((l) => h('tr', { class: l.ev === top ? 'top' : '' }, h('th', { scope: 'row' }, l.label),
+          h('td', null, h('span', { class: 'track' }, h('span', { style: { width: `${top === low ? 100 : Math.max(3, ((l.ev - low) / (top - low)) * 100)}%` } })), h('span', { class: 'num' }, `${l.ev >= 0 ? '+' : ''}${(l.ev / this.handBb).toFixed(1)} bb`)),
+          t.showMix && a.kind === 'bet' ? h('td', { class: 'num' }, pct(l.freq)) : null)))) : '',
+      h('p', { class: 'fine' }, 'Estimates from a solver that looks at this betting round. Hints shrink rating gains.'),
+      h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => s.close() }, 'Back to the hand'), h('button', { class: 'btn primary', 'data-testid': 'do-it', onclick: () => {
+        s.close();
+        this.choose(a.lines[a.best]!.action);
+      } }, t.advice.replace(/ \(.*\)/, ''))));
+  }
+
+  private choose(a: Action) {
+    const p = this.pending;
+    const g = this.g;
+    if (!p || g.toAct !== g.hero || (g.phase !== 'bet' && g.phase !== 'draw') || p.at !== `${g.handNo}.${g.log.length}`) return;
+    this.pending = null;
+    this.saved.meta.decisions++;
+    const bb = this.handBb || g.stakes.bb;
+    const coach = coachById(this.app.profile.coachId);
+    const turn = g.log.length;
+    this.controls.replaceChildren();
+    this.over.querySelectorAll('.pick').forEach((x) => x.remove());
+    this.decisions.push(p.analysis.then((x) => {
+      const rec = gradeDecision(x, a, bb);
+      if (this.app.settings.coachTalk && !this.dead && !this.pending) {
+        this.coachLine.hidden = false;
+        this.coachLine.replaceChildren(gradeMark(rec.grade), ` ${reaction(coach, judge(x, a), x, turn)}`);
+      }
+      return rec;
+    }).catch(() => null));
+    void this.apply(a).then(() => this.loop()).catch((e) => {
+      console.error(e);
+      toast('That move is not allowed here.');
+      void this.loop();
+    });
+  }
+
+  // --- After the hand ------------------------------------------------------------------------
+  private async handOver() {
+    const g = this.g;
+    this.over.querySelectorAll('.pick').forEach((x) => x.remove());
+    this.bar.set(null);
+    const text = resultText(g);
+    this.readout.textContent = text;
+    this.say.textContent = text;
+    if (this.app.settings.revealFolded) for (const s of g.seats) if (s.id !== g.hero && s.total > 0 && s.folded) this.show?.reveal(s.id, s.hole);
+    const records = (await Promise.all(this.decisions)).filter((x): x is DecisionRecord => x !== null);
+    if (this.dead) return;
+    if (this.saved.closed !== g.handNo) {
+      this.saved.closed = g.handNo;
+      const row = closeHand(this.saved, records, this.handBb || g.stakes.bb);
+      void this.app.api.addHand(row).catch(() => toast('This hand could not be saved.'));
+      this.lastRecords = records;
+    }
+    this.persist();
+    if (g.phase === 'over' || this.me.out) return void this.finish();
+    const buttons: Node[] = [];
+    const next = () => {
+      this.controls.replaceChildren();
+      void this.deal().then(() => this.loop());
+    };
+    if (this.me.stack === 0) {
+      buttons.push(h('button', { class: 'btn', onclick: () => void this.finish() }, 'Leave the table'), h('button', { class: 'btn primary', 'data-testid': 'rebuy', onclick: () => {
+        reload(g, g.hero);
+        this.syncText();
+        next();
+      } }, `Buy in again for ${this.fmt(g.startingStack)}`));
+    } else {
+      if (this.lastRecords.length) buttons.push(h('button', { class: 'btn', 'data-testid': 'review', onclick: () => sheet('Hand review', handReview(this.lastRecords, this.me.hole.map(cardToString).join(' '), text)) }, 'Review hand'));
+      if (g.mode === 'cash' && this.me.stack < g.startingStack) buttons.push(h('button', { class: 'btn', onclick: () => {
+        toast(`Added ${this.fmt(reload(g, g.hero))}`);
+        this.syncText();
+        void this.handOver();
+      } }, 'Top up'));
+      buttons.push(h('button', { class: 'btn primary', 'data-testid': 'next', onclick: next }, 'Next hand'));
+      if (this.app.settings.autoDeal) {
+        const no = g.handNo;
+        void wait(this.app.settings.pace === 'instant' ? 700 : 2400).then(() => {
+          if (!this.dead && this.g.handNo === no && !document.querySelector('dialog[open]') && this.controls.querySelector('[data-testid=next]')) next();
+        });
+      }
+    }
+    this.controls.replaceChildren(h('div', { class: 'acts' }, buttons));
+  }
+
+  private async finish() {
+    const end = closeGame(this.saved, this.app.profile);
+    await this.app.api.addSession(end.session);
+    await this.app.patch(end.profile);
+    await this.app.api.clearSave();
+    this.app.save = null;
+    this.app.sessions.unshift({ ...end.session, userId: this.app.me.id });
+    this.destroy();
+    this.el.replaceWith(endingScreen(this.app, this.saved, end));
+  }
+
+  private leave() {
+    const g = this.g;
+    const cash = g.mode === 'cash';
+    const between = g.phase === 'done' || g.phase === 'idle';
+    const s = sheet('Leave the table?', [
+      h('p', null, 'Your game is saved after every move. Come back to it from the Play screen whenever you like.'),
+      h('div', { class: 'stack-btns' },
+        h('button', { class: 'btn primary', 'data-testid': 'save-leave', onclick: () => {
+          s.close();
+          this.app.save = this.saved;
+          this.destroy();
+          this.app.go('play');
+        } }, 'Save and leave'),
+        h('button', { class: 'btn', 'data-testid': 'end-game', onclick: async () => {
+          s.close();
+          if (cash && !between) return toast('Finish this hand first, then cash out.');
+          if (!this.saved.meta.hands) {
+            await this.app.api.clearSave();
+            this.app.save = null;
+            this.destroy();
+            return this.app.go('play');
+          }
+          if (cash || (await confirmSheet('Give up this tournament?', 'You finish behind everyone still playing, and your rating changes to match.', 'Give up'))) await this.finish();
+        } }, cash ? 'Cash out and finish' : 'Give up')),
+    ]);
+  }
+
+  private menu() {
+    const v = VARIANTS[this.g.variant];
+    const before = { deck: this.app.settings.deck, view: this.app.settings.view };
+    sheet('Table', [h('h3', null, `How ${v.name} works`), h('ul', { class: 'rules' }, v.rules.map((r) => h('li', null, r))), settingsForm(this.app, true)], {
+      onClose: () => {
+        const S = this.app.settings;
+        setSound(S.sound);
+        if (this.show) {
+          this.show.speed = this.speed();
+          this.show.stage.setBack(S.back);
+        }
+        if (before.view !== S.view) {
+          S.view = before.view;
+          void this.switchView();
+        } else if (before.deck !== S.deck) {
+          S.view = before.view === '3d' ? '2d' : '3d';
+          void this.switchView();
+        }
+        if (this.g.toAct === this.g.hero && this.g.phase === 'bet') {
+          this.betControls(legal(this.g));
+          if (this.lastOdds) this.showOdds(this.lastOdds);
+          if (!S.showWin) this.bar.set(null);
+        }
+      },
+    });
+  }
+
+  destroy() {
+    this.dead = true;
+    this.observer.disconnect();
+    this.show?.destroy();
+    this.show = null;
+  }
+}
+
+export const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+
+const shortHand = (s: string) => s.replace(/^Three of a kind|^Three /, 'Trip ').replace('Four ', 'Quad ').replace(/ and /, ' & ');
+
+export function miniCard(s: string) {
+  const c = RANKS.indexOf(s[0]!) * 4 + 'cdhs'.indexOf(s[1]!);
+  return h('span', { class: `mini s${suitOf(c)}`, role: 'img', 'aria-label': cardLabel(c) }, s[0] === 'T' ? '10' : s[0]!, SUIT_GLYPHS[suitOf(c)]!);
+}

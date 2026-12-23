@@ -1,0 +1,8 @@
+{
+  "name": "Poker Dojo", "short_name": "Poker Dojo", "start_url": "./", "scope": "./", "display": "standalone",
+  "background_color": "#2b1e3f", "theme_color": "#2b1e3f",
+  "icons": [
+    { "src": "./art/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./art/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

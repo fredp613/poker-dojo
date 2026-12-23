@@ -1,0 +1,265 @@
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/browser';
+import { drizzle } from 'drizzle-orm/sql-js';
+import type { Database, SqlJsStatic } from 'sql.js';
+import { checkSecret, hashSecret, randomBytes, randomId, type RootTrust, toB64u, unlockRoot, utf8 } from '../auth/crypto';
+import { checkCode, type InvitePayload, type NewInvite, readInvite } from '../auth/invites';
+import { passwordProblem, usernameProblem } from '../auth/rules';
+import { verifyAssertion, verifyRegistration } from '../auth/webauthn';
+import type { Hand, Profile, Session, User } from '../db/schema';
+import { migrate, Store } from '../db/store';
+import { type Backend, type Me, UserError } from './backend';
+
+const DB = 'poker-dojo';
+const KEEP_SIGNED_IN = 7 * 86_400_000;
+
+function idb<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return new Promise((ok, no) => {
+    const open = indexedDB.open(DB, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('files');
+    open.onerror = () => no(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('files', mode);
+      const req = run(tx.objectStore('files'));
+      tx.oncomplete = () => {
+        ok(req.result);
+        open.result.close();
+      };
+      tx.onerror = tx.onabort = () => no(tx.error);
+    };
+  });
+}
+
+export const INVITE_ERRORS = {
+  invalid: 'This invitation link is not valid. Ask for a new one.',
+  expired: 'This invitation has expired. Ask for a new one.',
+  code: 'That code does not match this invitation. Check it and try again.',
+  used: 'This invitation has already been used on this device. Sign in instead.',
+  revoked: 'This invitation was cancelled. Ask for a new one.',
+};
+
+export class LocalBackend implements Backend {
+  readonly kind = 'local' as const;
+  private raw!: Database;
+  private store!: Store;
+  private me: Me | null = null;
+  private pending: { kind: 'login'; user: User; challenge: string } | { kind: 'redeem'; user: User; challenge: string } | null = null;
+  private dirty = false;
+  private writing: Promise<void> = Promise.resolve();
+
+  constructor(private sql: SqlJsStatic, private trust: RootTrust) {}
+
+  async init() {
+    const file = await idb<Uint8Array | undefined>('readonly', (s) => s.get('db'));
+    this.open(file);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') void this.flush();
+    });
+    addEventListener('pagehide', () => void this.flush());
+    void navigator.storage?.persist?.();
+    try {
+      const s = JSON.parse(localStorage.getItem('session') ?? 'null') as { id: string; until: number } | null;
+      const u = s && s.until > Date.now() ? this.store.userById(s.id) : undefined;
+      if (u && !(u.inviteId && (await this.revoked()).includes(u.inviteId))) this.me = { id: u.id, username: u.username, role: u.role };
+    } catch {
+      localStorage.removeItem('session');
+    }
+    return this.me;
+  }
+
+  private open(file?: Uint8Array) {
+    const raw = new this.sql.Database(file);
+    raw.exec('PRAGMA foreign_keys = ON');
+    migrate({ exec: (q) => raw.exec(q), version: () => Number(raw.exec('PRAGMA user_version')[0]!.values[0]![0]) });
+    this.raw?.close();
+    this.raw = raw;
+    this.store = new Store(drizzle(raw));
+  }
+
+  /** Coalesce writes: many changes in a row become one save of the database file. */
+  private touch() {
+    if (this.dirty) return;
+    this.dirty = true;
+    setTimeout(() => void this.flush(), 80);
+  }
+  private flush(): Promise<void> {
+    if (!this.dirty) return this.writing;
+    this.dirty = false;
+    const bytes = this.raw.export();
+    this.raw.exec('PRAGMA foreign_keys = ON'); // export() resets connection settings
+    this.writing = this.writing.catch(() => {}).then(() => idb('readwrite', (s) => s.put(bytes, 'db'))).then(() => {});
+    return this.writing;
+  }
+
+  private async revoked(): Promise<string[]> {
+    try {
+      const r = await fetch('./revoked.json', { cache: 'no-cache' });
+      return r.ok ? ((await r.json()) as string[]) : [];
+    } catch {
+      return []; // offline: play on
+    }
+  }
+
+  private uid() {
+    if (!this.me) throw new UserError('Sign in first.');
+    return this.me.id;
+  }
+  private enter(u: User): Me {
+    this.me = { id: u.id, username: u.username, role: u.role };
+    this.pending = null;
+    localStorage.setItem('session', JSON.stringify({ id: u.id, until: Date.now() + KEEP_SIGNED_IN }));
+    return this.me;
+  }
+
+  async login(username: string, password: string) {
+    const u = this.store.userByName(username);
+    // Hash even when the name is unknown, so timing says nothing about who has an account.
+    const ok = await checkSecret(password, u?.passwordHash ?? toB64u(new Uint8Array(32)), u?.passwordSalt ?? toB64u(new Uint8Array(16)));
+    if (!u?.passwordHash || !ok) throw new UserError('Username or password is wrong. Accounts live on the device they were made on; to use one here, restore a backup.');
+    if (u.inviteId && (await this.revoked()).includes(u.inviteId)) throw new UserError('Access for this account was cancelled.');
+    const challenge = toB64u(randomBytes(32));
+    this.pending = { kind: 'login', user: u, challenge };
+    return {
+      challenge, rpId: location.hostname, userVerification: 'required' as const, timeout: 120_000,
+      allowCredentials: this.store.passkeysFor(u.id).map((k) => ({ id: k.id, type: 'public-key' as const, transports: k.transports as never })),
+    };
+  }
+
+  async loginPasskey(r: AuthenticationResponseJSON) {
+    const p = this.pending;
+    if (p?.kind !== 'login') throw new UserError('Start signing in again.');
+    const key = this.store.passkeysFor(p.user.id).find((k) => k.id === r.id);
+    if (!key) throw new UserError('That passkey belongs to a different account.');
+    const counter = await verifyAssertion(r, key, { challenge: p.challenge, origin: location.origin, rpId: location.hostname });
+    this.store.touchPasskey(key.id, counter);
+    this.touch();
+    return this.enter(p.user);
+  }
+
+  async loginRoot(breakGlass: string) {
+    if (!(await unlockRoot(breakGlass, this.trust))) throw new UserError('That break-glass key is not right.');
+    let u = this.store.userByName('root');
+    if (!u) {
+      u = { id: randomId(), username: 'root', role: 'root', passwordHash: null, passwordSalt: null, inviteId: null, createdAt: Date.now() };
+      this.store.addUser(u);
+      this.touch();
+      await this.flush(); // a reload right after signing in must still find the account
+    }
+    return this.enter(u);
+  }
+
+  private async openInvite(token: string): Promise<InvitePayload> {
+    const r = await readInvite(token, this.trust);
+    if (!r.ok) throw new UserError(INVITE_ERRORS[r.why]);
+    if (this.store.inviteUsed(r.invite.id)) throw new UserError(INVITE_ERRORS.used);
+    if (this.store.invite(r.invite.id)?.revokedAt || (await this.revoked()).includes(r.invite.id)) throw new UserError(INVITE_ERRORS.revoked);
+    return r.invite;
+  }
+  async checkInvite(token: string) {
+    return { expiresAt: (await this.openInvite(token)).exp };
+  }
+
+  async redeem(i: { token: string; code: string; username: string; password: string }) {
+    const invite = await this.openInvite(i.token);
+    if (!(await checkCode(invite, i.code))) throw new UserError(INVITE_ERRORS.code);
+    const bad = usernameProblem(i.username) ?? passwordProblem(i.password, i.username);
+    if (bad) throw new UserError(bad);
+    if (this.store.userByName(i.username)) throw new UserError('That username is taken on this device. Pick another.');
+    const { hash, salt } = await hashSecret(i.password);
+    const user: User = { id: randomId(), username: i.username, role: 'player', passwordHash: hash, passwordSalt: salt, inviteId: invite.id, createdAt: Date.now() };
+    const challenge = toB64u(randomBytes(32));
+    this.pending = { kind: 'redeem', user, challenge };
+    return {
+      challenge, rp: { id: location.hostname, name: 'Poker Dojo' }, timeout: 120_000, attestation: 'none' as const,
+      user: { id: toB64u(utf8(user.id)), name: user.username, displayName: user.username },
+      pubKeyCredParams: [{ alg: -7, type: 'public-key' as const }, { alg: -257, type: 'public-key' as const }],
+      authenticatorSelection: { residentKey: 'preferred' as const, userVerification: 'required' as const },
+    };
+  }
+
+  /** The account is only written once the passkey checks out, so no account exists without one. */
+  async redeemPasskey(r: RegistrationResponseJSON) {
+    const p = this.pending;
+    if (p?.kind !== 'redeem') throw new UserError('Open the invitation again.');
+    const k = await verifyRegistration(r, { challenge: p.challenge, origin: location.origin, rpId: location.hostname });
+    this.store.addUser(p.user, { ...k, userId: p.user.id, createdAt: Date.now() });
+    this.touch();
+    await this.flush();
+    return this.enter(p.user);
+  }
+
+  async logout() {
+    this.me = null;
+    localStorage.removeItem('session');
+    await this.flush();
+  }
+
+  private root() {
+    if (this.me?.role !== 'root') throw new UserError('Only root can manage invitations.');
+  }
+  async invites() {
+    this.root();
+    return this.store.invites();
+  }
+  async addInvite(i: NewInvite, note: string) {
+    this.root();
+    this.store.addInvite({ id: i.id, note, createdAt: i.createdAt, expiresAt: i.expiresAt });
+    this.touch();
+  }
+  async revokeInvite(id: string) {
+    this.root();
+    this.store.revokeInvite(id, Date.now());
+    this.touch();
+  }
+
+  async snapshot() {
+    const id = this.uid();
+    return { profile: this.store.profile(id), sessions: this.store.sessions(id), save: this.store.save(id) };
+  }
+  async hands() {
+    return this.store.hands(this.uid());
+  }
+  async saveProfile(p: Partial<Omit<Profile, 'userId'>>) {
+    this.store.saveProfile(this.uid(), p);
+    this.touch();
+  }
+  async addSession(s: Omit<Session, 'userId'>) {
+    this.store.addSession({ ...s, userId: this.uid() });
+    this.touch();
+  }
+  async addHand(h: Omit<Hand, 'userId'>) {
+    this.store.addHand({ ...h, userId: this.uid() });
+    this.touch();
+  }
+  async putSave(state: unknown) {
+    this.store.putSave(this.uid(), state, Date.now());
+    this.touch();
+  }
+  async clearSave() {
+    this.store.clearSave(this.uid());
+    this.touch();
+  }
+  async resetProgress() {
+    this.store.resetProgress(this.uid());
+    this.touch();
+  }
+
+  async exportFile() {
+    const b = this.raw.export();
+    this.raw.exec('PRAGMA foreign_keys = ON');
+    return b;
+  }
+  async importFile(b: Uint8Array) {
+    if (new TextDecoder().decode(b.slice(0, 15)) !== 'SQLite format 3') throw new UserError('That file is not a Poker Dojo backup.');
+    const test = new this.sql.Database(b);
+    try {
+      if (!test.exec("SELECT 1 FROM sqlite_master WHERE name = 'profiles'").length) throw new UserError('That file is not a Poker Dojo backup.');
+    } finally {
+      test.close();
+    }
+    this.open(b);
+    this.me = null;
+    localStorage.removeItem('session');
+    this.touch();
+    await this.flush();
+  }
+}

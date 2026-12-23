@@ -1,0 +1,52 @@
+import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from '@simplewebauthn/browser';
+import type { NewInvite } from '../auth/invites';
+import type { Hand, Invite, Profile, Session } from '../db/schema';
+
+export interface Me {
+  id: string;
+  username: string;
+  role: 'root' | 'player';
+}
+
+export interface Snapshot {
+  profile: Profile;
+  sessions: Session[];
+  save: unknown;
+}
+
+/** Errors whose message is safe and useful to show the player. */
+export class UserError extends Error {}
+
+/**
+ * Everything the interface needs from storage and accounts. Two implementations:
+ *  - LocalBackend: SQLite compiled to WebAssembly, kept in this browser (GitHub Pages).
+ *  - ServerBackend: the Express API, with Passport sessions and a SQLite file.
+ */
+export interface Backend {
+  kind: 'local' | 'server';
+  init(): Promise<Me | null>;
+  login(username: string, password: string): Promise<PublicKeyCredentialRequestOptionsJSON>;
+  loginPasskey(r: AuthenticationResponseJSON): Promise<Me>;
+  loginRoot(breakGlass: string): Promise<Me>;
+  checkInvite(token: string): Promise<{ expiresAt: number }>;
+  redeem(i: { token: string; code: string; username: string; password: string }): Promise<PublicKeyCredentialCreationOptionsJSON>;
+  redeemPasskey(r: RegistrationResponseJSON): Promise<Me>;
+  logout(): Promise<void>;
+
+  invites(): Promise<Invite[]>;
+  addInvite(i: NewInvite, note: string): Promise<void>;
+  revokeInvite(id: string): Promise<void>;
+
+  snapshot(): Promise<Snapshot>;
+  hands(): Promise<Hand[]>;
+  saveProfile(p: Partial<Omit<Profile, 'userId'>>): Promise<void>;
+  addSession(s: Omit<Session, 'userId'>): Promise<void>;
+  addHand(h: Omit<Hand, 'userId'>): Promise<void>;
+  putSave(state: unknown): Promise<void>;
+  clearSave(): Promise<void>;
+  resetProgress(): Promise<void>;
+
+  /** Whole-database backup, only where the data lives in this browser. */
+  exportFile?(): Promise<Uint8Array>;
+  importFile?(b: Uint8Array): Promise<void>;
+}
