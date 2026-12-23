@@ -211,6 +211,11 @@ thead th { font-size: .84rem; color: var(--soft); }
 .form { display: grid; gap: 16px; }
 .form label, .ticket label { display: grid; gap: 5px; font-weight: 600; }
 .form label small { font-weight: 400; }
+.field { display: grid; gap: 5px; }
+.secret { position: relative; }
+.form .secret input { padding-right: 76px; }
+.reveal { position: absolute; right: 4px; top: 4px; min-width: 64px; height: 40px; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.form input[aria-invalid=true] { box-shadow: 0 0 0 3px var(--coral); }
 .form input, .form select, .ticket input { min-height: 48px; border-radius: 10px; border: 1px solid #a99bc0; background: var(--stock); color: var(--ink); padding: 8px 12px; font-size: 1rem; width: 100%; }
 .ticket { display: grid; gap: 14px; background: #1d5d57; border-radius: 14px; padding: 18px; }
 .code { font: 700 2.3rem/1 var(--display); letter-spacing: .06em; color: var(--gold); user-select: all; }

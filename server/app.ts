@@ -192,7 +192,7 @@ export function createApp(cfg: Config) {
     if (!(await checkCode(invite, String(req.body?.code ?? '')))) throw new HttpError(400, 'That code does not match this invitation. Check it and try again.');
     const username = String(req.body?.username ?? '');
     const password = String(req.body?.password ?? '');
-    const bad = usernameProblem(username) ?? passwordProblem(password, username);
+    const bad = usernameProblem(username) ?? passwordProblem(password);
     if (bad) throw new HttpError(400, bad);
     if (store.userByName(username)) throw new HttpError(400, 'That username is taken. Pick another.');
     const { hash, salt } = await hashSecret(password);

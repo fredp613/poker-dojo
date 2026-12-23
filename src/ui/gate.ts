@@ -1,7 +1,7 @@
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { type Backend, type Me, UserError } from '../app/backend';
 import { unlockRoot } from '../auth/crypto';
-import { passwordProblem, usernameProblem } from '../auth/rules';
+import { MIN_PASSWORD, passwordProblem, usernameProblem } from '../auth/rules';
 import trust from '../config/root-trust.json';
 import { h, toast } from './dom';
 import { rememberKey } from './invites';
@@ -53,19 +53,41 @@ function working(form: HTMLFormElement, on: boolean, text = '') {
   form.querySelectorAll('button, input').forEach((x) => ((x as HTMLButtonElement).disabled = on));
 }
 
+/** A labelled box with room for its own error message. */
+function field(id: string, label: string, control: HTMLElement, help = '') {
+  const input = control instanceof HTMLInputElement ? control : control.querySelector('input')!;
+  input.id = id;
+  input.setAttribute('aria-describedby', `${id}-problem`);
+  return h('div', { class: 'field' }, h('label', { for: id }, label), control, help ? h('small', null, help) : null, h('p', { class: 'problem', role: 'alert', id: `${id}-problem`, hidden: true }));
+}
+
+/** Password box with a button to see what was typed. */
+function secret(autocomplete: string, name = 'password') {
+  const input = h('input', { name, type: 'password', autocomplete, autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
+  const b = h('button', { type: 'button', class: 'reveal', 'aria-pressed': 'false', onclick: () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    b.textContent = show ? 'Hide' : 'Show';
+    b.setAttribute('aria-pressed', String(show));
+  } }, 'Show');
+  return h('div', { class: 'secret' }, input, b);
+}
+
 const frame = (...kids: (Node | null)[]) => h('main', { class: 'gate' },
   h('div', { class: 'gate-art', 'aria-hidden': 'true' }, [51, 46, 41, 36, 34].map((c, i) => h('i', { style: { '--i': i, 'background-position': `${((c % 13) / 12) * 100}% ${(Math.floor(c / 13) / 4) * 100}%` } }))),
   h('div', { class: 'gate-panel' }, h('p', { class: 'wordmark' }, 'Poker Dojo'), kids));
 
 export function signInScreen(api: Backend, enter: (m: Me) => Promise<void>, go: (r: string) => void) {
   const err = problem();
+  const pw = secret('current-password');
+  pw.querySelector('input')!.id = 'pw';
   const form = h('form', { class: 'form', onsubmit: async (e: Event) => {
     e.preventDefault();
     const f = new FormData(form);
     say(err, '');
     working(form, true, 'Checking');
     try {
-      const optionsJSON = await api.login(String(f.get('username')), String(f.get('password')));
+      const optionsJSON = await api.login(String(f.get('username')).trim(), String(f.get('password')));
       await enter(await api.loginPasskey(await withRetry(form, err, 'Use my passkey', () => startAuthentication({ optionsJSON }))));
     } catch (x) {
       say(err, explain(x));
@@ -74,7 +96,7 @@ export function signInScreen(api: Backend, enter: (m: Me) => Promise<void>, go: 
     }
   } },
     h('label', null, 'Username', h('input', { name: 'username', required: true, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false' })),
-    h('label', null, 'Password', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'current-password' })),
+    h('div', { class: 'field' }, h('label', { for: 'pw' }, 'Password'), pw),
     err, h('button', { class: 'btn primary', type: 'submit' }, 'Sign in with passkey'));
   const file = h('input', { type: 'file', accept: '.sqlite', class: 'sr', id: 'restore', onchange: async () => {
     const b = file.files?.[0];
@@ -119,13 +141,19 @@ export function redeemScreen(api: Backend, token: string, enter: (m: Me) => Prom
   const err = problem();
   const status = h('p', null);
   const useLink = (t: string) => (t.includes('/redeem/') ? t.split('/redeem/')[1]! : t).trim();
-  const form = h('form', { class: 'form', onsubmit: async (e: Event) => {
+  const form = h('form', { class: 'form', novalidate: true, onsubmit: async (e: Event) => {
     e.preventDefault();
     const f = new FormData(form);
     const username = String(f.get('username')).trim();
     const password = String(f.get('password'));
-    const bad = usernameProblem(username) ?? passwordProblem(password, username) ?? (password !== f.get('again') ? 'The two passwords are different.' : null);
-    if (bad) return say(err, bad);
+    // Say what is wrong right under the box it is about, and put the cursor there.
+    const wrong = { code: String(f.get('code')).trim() ? null : 'Enter the code that came with your link.', username: usernameProblem(username), password: passwordProblem(password) };
+    for (const [k, m] of Object.entries(wrong)) {
+      say(form.querySelector<HTMLElement>(`#${k}-problem`)!, m ?? '');
+      form.elements.namedItem(k) instanceof HTMLInputElement && (form.elements.namedItem(k) as HTMLInputElement).setAttribute('aria-invalid', String(!!m));
+    }
+    const first = Object.entries(wrong).find(([, m]) => m)?.[0];
+    if (first) return (form.elements.namedItem(first) as HTMLInputElement).focus();
     say(err, '');
     working(form, true, 'Checking your invitation');
     try {
@@ -138,10 +166,9 @@ export function redeemScreen(api: Backend, token: string, enter: (m: Me) => Prom
     }
   } },
     token ? null : h('label', null, 'Invitation link', h('input', { name: 'link', required: true, autocomplete: 'off' })),
-    h('label', null, 'Invitation code', h('input', { name: 'code', required: true, autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'ABCD-2345' })),
-    h('label', null, 'Choose a username', h('input', { name: 'username', required: true, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false' })),
-    h('label', null, 'Choose a password', h('input', { name: 'password', type: 'password', required: true, autocomplete: 'new-password', minlength: 12 }), h('small', null, 'At least 12 characters.')),
-    h('label', null, 'Type it again', h('input', { name: 'again', type: 'password', required: true, autocomplete: 'new-password' })),
+    field('code', 'Invitation code', h('input', { name: 'code', autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', placeholder: 'ABCD-2345' })),
+    field('username', 'Choose a username', h('input', { name: 'username', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' })),
+    field('password', 'Choose a password', secret('new-password'), `Any ${MIN_PASSWORD} characters or more.`),
     err, h('p', { class: 'fine' }, 'Next, your device asks you to save a passkey. You need both to sign in.'),
     h('button', { class: 'btn primary', type: 'submit' }, 'Create account and passkey'));
   if (token) void api.checkInvite(token).then((i) => (status.textContent = `Your invitation is good until ${new Date(i.expiresAt).toLocaleDateString()}.`), (x) => {

@@ -65,13 +65,12 @@ describe('passwords and names', () => {
     expect(await checkSecret('correct horsf', a.hash, a.salt)).toBe(false);
   });
   it('explains what is wrong', () => {
-    expect(passwordProblem('short')).toMatch(/12 characters/);
-    expect(passwordProblem('fredfredfred!', 'fred')).toMatch(/username/);
-    expect(passwordProblem('aaaaaaaaaaaaaa')).toMatch(/different/);
-    expect(passwordProblem('river rat on tilt')).toBeNull();
+    expect(passwordProblem('short')).toBe('Use at least 8 characters. You have 5.');
+    for (const ok of ['password', 'aaaaaaaa', 'fred1234', 'Été à Gatineau', 'abcdef-ghijkl-mnopqr']) expect(passwordProblem(ok)).toBeNull();
     expect(usernameProblem('ROOT')).toMatch(/reserved/);
     expect(usernameProblem('<b>x</b>')).not.toBeNull();
-    expect(usernameProblem('fred_p')).toBeNull();
+    expect(usernameProblem('two words')).toMatch(/no spaces/);
+    for (const ok of ['fp', 'fred_p', 'fred@example.com', 'Rémy']) expect(usernameProblem(ok)).toBeNull();
   });
 });
 

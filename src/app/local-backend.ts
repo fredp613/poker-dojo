@@ -161,7 +161,7 @@ export class LocalBackend implements Backend {
   async redeem(i: { token: string; code: string; username: string; password: string }) {
     const invite = await this.openInvite(i.token);
     if (!(await checkCode(invite, i.code))) throw new UserError(INVITE_ERRORS.code);
-    const bad = usernameProblem(i.username) ?? passwordProblem(i.password, i.username);
+    const bad = usernameProblem(i.username) ?? passwordProblem(i.password);
     if (bad) throw new UserError(bad);
     if (this.store.userByName(i.username)) throw new UserError('That username is taken on this device. Pick another.');
     const { hash, salt } = await hashSecret(i.password);

@@ -17,7 +17,6 @@ test('the Express build: invite, passkey, progress on the server, single use', a
   await p.getByLabel('Invitation code').fill(code);
   await p.getByLabel('Choose a username').fill('sam');
   await p.getByLabel('Choose a password').fill('river rat on tilt');
-  await p.getByLabel('Type it again').fill('river rat on tilt');
   await p.getByRole('button', { name: 'Create account and passkey' }).click();
   await expect(p.getByRole('heading', { name: 'Pick a game' })).toBeVisible();
   await quick(p);

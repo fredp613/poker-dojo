@@ -1,7 +1,7 @@
 import { addAuthenticator, asRoot, expect, localCdn, test, TEST_BREAK_GLASS } from './fixtures';
 import { finishHand, quick, startGame } from './play';
 
-const PASS = 'river rat on tilt';
+const PASS = 'password'; // the weakest one allowed
 
 test('root invites a friend, who joins on another device with a password and passkey', async ({ page, browser, baseURL }) => {
   await asRoot(page);
@@ -20,15 +20,17 @@ test('root invites a friend, who joins on another device with a password and pas
   const { cdp, authenticatorId } = await addAuthenticator(p);
   await p.goto(link);
   await expect(p.getByText('Your invitation is good until')).toBeVisible();
-  const join = async (c: string, again = PASS) => {
+  const join = async (c: string, pw = PASS) => {
     await p.getByLabel('Invitation code').fill(c);
     await p.getByLabel('Choose a username').fill('sam');
-    await p.getByLabel('Choose a password').fill(PASS);
-    await p.getByLabel('Type it again').fill(again);
+    await p.getByLabel('Choose a password').fill(pw);
     await p.getByRole('button', { name: 'Create account and passkey' }).click();
   };
-  await join(code, 'something else entirely');
-  await expect(p.getByRole('alert')).toHaveText('The two passwords are different.');
+  await join(code, 'short');
+  await expect(p.getByRole('alert')).toHaveText('Use at least 8 characters. You have 5.');
+  await expect(p.getByLabel('Choose a password')).toBeFocused();
+  await p.getByRole('button', { name: 'Show' }).click();
+  await expect(p.getByLabel('Choose a password')).toHaveAttribute('type', 'text');
   await join('AAAA-AAAA');
   await expect(p.getByRole('alert')).toContainText('does not match');
   await join(code.toLowerCase());
