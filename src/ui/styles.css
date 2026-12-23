@@ -264,6 +264,7 @@ thead th { font-size: .84rem; color: var(--soft); }
 .chart .tick { fill: var(--soft); font-size: 11px; }
 .chart .line { fill: none; stroke: var(--gold); stroke-width: 2; stroke-linejoin: round; }
 .chart .dot { fill: var(--gold); stroke: var(--plum); stroke-width: 2; }
+.chart .dot.bad { fill: var(--coral); }
 .chart .cross { stroke: var(--soft); }
 .chart-box figcaption { font-weight: 600; }
 .chart-read { font-size: .88rem; color: var(--soft); }
@@ -274,6 +275,30 @@ thead th { font-size: .84rem; color: var(--soft); }
 .data small { display: block; }
 .scroll { overflow-x: auto; }
 .hand-row { width: 100%; display: flex; justify-content: space-between; gap: 10px; text-align: left; padding: 11px 0; border-top: 1px solid var(--plum-line); }
+
+/* Game review */
+.takeaway { display: grid; grid-template-columns: 76px 1fr; gap: 16px; align-items: start; }
+.takeaway ul { display: grid; gap: 12px; }
+.moments { display: grid; }
+.moment { width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 13px 0; border-top: 1px solid var(--plum-line); }
+.moment p { grid-column: 1 / -1; }
+.hand-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; }
+.hand-list a { display: grid; justify-items: center; align-content: center; min-height: 56px; border-radius: 10px; background: var(--plum-up); color: var(--stock); text-decoration: none; font: 700 1.15rem/1 var(--display); border-bottom: 6px solid var(--plum-line); }
+.hand-list a.best, .hand-list a.good { border-color: var(--mint); }
+.hand-list a.inaccuracy { border-color: var(--gold); }
+.hand-list a.mistake { border-color: #f59a57; }
+.hand-list a.blunder { border-color: #ff8a70; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.steps { display: flex; gap: 6px; flex-wrap: wrap; min-height: 30px; }
+.steps button { width: 32px; height: 30px; border-radius: 15px; padding: 0; }
+.steps button .grade { font-size: 0; }
+.steps button .grade b { margin: 0; min-width: 28px; height: 28px; border-radius: 14px; }
+.steps button[aria-current=true] { box-shadow: 0 0 0 3px var(--stock); }
+.verdict { min-height: 118px; max-height: 118px; overflow: auto; display: grid; gap: 4px; align-content: start; font-size: .92rem; }
+.verdict .lines th, .verdict .lines td { padding: 2px 8px 2px 0; font-size: .86rem; }
+.verdict .lines tr.did th::after { content: ' (you)'; color: var(--soft); font-weight: 400; }
+.nav { display: grid; grid-template-columns: 52px 1fr 1.6fr 52px; gap: 8px; }
+.nav .btn { padding: 6px; }
 
 .toast { position: fixed; z-index: 50; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translate(-50%, 16px); background: var(--stock); color: var(--ink); font-weight: 600; padding: 10px 16px; border-radius: 10px; opacity: 0; pointer-events: none; transition: .2s; max-width: 88vw; box-shadow: 0 6px 24px #0007; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }

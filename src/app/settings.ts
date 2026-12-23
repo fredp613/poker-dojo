@@ -17,16 +17,25 @@ export interface Settings {
   hints: boolean;
   coachTalk: boolean;
   revealFolded: boolean;
+  revision: number;
 }
 
 export const DEFAULTS: Settings = {
-  view: '2d', deck: 'big', back: 0, pace: 'normal', sound: true, autoDeal: false,
-  showWin: true, showPrice: true, showOuts: true, showFinish: true, readRanges: true, hints: true, coachTalk: true, revealFolded: false,
+  view: '3d', deck: 'big', back: 0, pace: 'normal', sound: true, autoDeal: false,
+  showWin: true, showPrice: true, showOuts: true, showFinish: true, readRanges: true, hints: true, coachTalk: true, revealFolded: false, revision: 2,
 };
 
 export const PACE: Record<Settings['pace'], number> = { relaxed: 1.5, normal: 1, quick: 0.5, instant: 0 };
 
-export const withDefaults = (s: Record<string, unknown> | null | undefined): Settings => ({ ...DEFAULTS, ...(s ?? {}) }) as Settings;
+/** Raised when a default changes and existing players should get it too. 2: the 3D table. */
+const REVISION = 2;
+
+export function withDefaults(s: Record<string, unknown> | null | undefined): Settings {
+  const out = { ...DEFAULTS, ...(s ?? {}) } as Settings;
+  if (((s?.revision as number) ?? 1) < 2) out.view = '3d';
+  out.revision = REVISION;
+  return out;
+}
 
 /** How much standing help is switched on, as a share. Feeds the rating so assisted wins count for less. */
 export function standingHelp(s: Settings): number {

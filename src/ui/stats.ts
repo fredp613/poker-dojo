@@ -62,9 +62,9 @@ function view(app: App, hands: Hand[], mode: 'all' | 'tournament' | 'cash'): HTM
         return h('tr', null, h('th', { scope: 'row' }, VARIANTS[id as VariantId].name), h('td', { class: 'num' }, String(g.hands)), h('td', { class: 'num' }, `${Math.round(g.accuracy)}%`), h('td', { class: 'num' }, signed(g.winRate)));
       }))))),
     h('section', null, h('h2', null, 'Finished games'), app.sessions.filter((x) => mode === 'all' || x.mode === mode).length ? h('div', { class: 'scroll' }, h('table', { class: 'data' }, h('thead', null, h('tr', null, ['Game', 'Result', 'Score', 'Rating'].map((t) => h('th', null, t)))),
-      h('tbody', null, app.sessions.filter((x) => mode === 'all' || x.mode === mode).slice(0, 25).map((x) => h('tr', null, h('th', { scope: 'row' }, VARIANTS[x.variant as VariantId].short, h('small', null, DIFFICULTIES[x.level - 1]!.name)),
+      h('tbody', null, app.sessions.filter((x) => mode === 'all' || x.mode === mode).slice(0, 25).map((x) => h('tr', null, h('th', { scope: 'row' }, h('a', { class: 'link', href: `#/review/${x.id}` }, VARIANTS[x.variant as VariantId].short), h('small', null, DIFFICULTIES[x.level - 1]!.name)),
         h('td', null, x.mode === 'cash' ? `${signed(x.netBb)} bb` : `${ordinal(x.place!)} of ${x.players}`), h('td', { class: 'num' }, String(x.score)), h('td', { class: 'num' }, `${x.ratingAfter} (${x.ratingAfter - x.ratingBefore >= 0 ? '+' : ''}${x.ratingAfter - x.ratingBefore})`)))))) : h('p', null, 'Finish a game to see it here.')),
-    h('section', null, h('h2', null, 'Recent hands'), h('ul', { class: 'recent' }, hands.slice(0, 20).map((x) => h('li', null, h('button', { class: 'hand-row', onclick: () => sheet('Hand review', handReview(x.detail.decisions, x.detail.hole, x.detail.result)) },
+    h('section', null, h('h2', null, 'Recent hands'), h('ul', { class: 'recent' }, hands.slice(0, 20).map((x) => h('li', null, h('button', { class: 'hand-row', onclick: () => (x.detail.replay ? app.go(`review/${x.sessionId}/${x.detail.no}`) : void sheet('Hand review', handReview(x.detail.decisions, x.detail.hole, x.detail.result))) },
       h('span', null, `${VARIANTS[x.variant as VariantId].short} `, h('small', null, x.detail.hole)), h('span', { class: `num ${x.netBb >= 0 ? 'up' : 'down'}` }, `${signed(x.netBb)} bb`)))))),
   ];
 }

@@ -10,6 +10,7 @@ import { h, icon, type ICONS } from './ui/dom';
 import { redeemScreen, rootScreen, signInScreen } from './ui/gate';
 import { forgetKey, invitesScreen } from './ui/invites';
 import { lobbyScreen } from './ui/lobby';
+import { gameReviewScreen, HandPlayer } from './ui/game-review';
 import { settingsScreen } from './ui/settings';
 import { statsScreen } from './ui/stats';
 import { TableScreen } from './ui/table-screen';
@@ -17,7 +18,7 @@ import { TableScreen } from './ui/table-screen';
 const root = document.getElementById('app')!;
 let api: Backend;
 let app: App | null = null;
-let table: TableScreen | null = null;
+let table: { destroy(): void } | null = null;
 
 const go = (route: string) => {
   if (location.hash === `#/${route}`) route_();
@@ -54,10 +55,22 @@ function route_() {
   switch (name) {
     case 'table':
       if (!app.save) return go('play');
-      table = new TableScreen(app, app.save);
-      root.replaceChildren(table.el);
-      void table.start();
+      {
+        const t = new TableScreen(app, app.save);
+        table = t;
+        root.replaceChildren(t.el);
+        void t.start();
+      }
       return;
+    case 'review': {
+      const [id = '', no] = rest;
+      if (!no) return shell('stats', gameReviewScreen(app, id));
+      const p = new HandPlayer(app, id, Number(no));
+      table = p;
+      root.replaceChildren(p.el);
+      void p.start();
+      return;
+    }
     case 'coaches':
       return shell(name, coachesScreen(app));
     case 'stats':

@@ -33,6 +33,8 @@ export class Show {
   private dealer: { t: Thing; p: Pose } | null = null;
   private anims = new Set<(now: number) => boolean>();
   private raf = 0;
+  /** Every card face up, for reviewing a finished hand. */
+  open = false;
   /** 1 = normal; 0 = no animation. */
   speed = 1;
   private dead = false;
@@ -101,7 +103,7 @@ export class Show {
     const v = variantOf(g);
     // Lay stud hands out for their final size so nothing shifts as cards arrive.
     const count = v.family === 'stud' ? 7 : v.hole;
-    return { seat: this.spot(seat), index, count, hero: seat === g.hero, shown, up: s.up[index] ?? false };
+    return { seat: this.spot(seat), index, count, hero: seat === g.hero, shown, up: this.open || (s.up[index] ?? false) };
   }
 
   private put(key: string, spot: CardSpot, card: number, p: Pose): CardThing {
@@ -134,7 +136,7 @@ export class Show {
     for (const s of g.seats) if (!s.folded && !s.out) s.hole.forEach((card, i) => {
       const shown = over && s.up.every(Boolean) && s.id !== g.hero;
       const spot = this.spotFor(s.id, i, shown);
-      const known = s.id === g.hero || s.up[i];
+      const known = this.open || s.id === g.hero || s.up[i];
       this.put(`${s.id}.${i}`, spot, known ? card : -1, this.stage.layout.card(spot));
     });
     g.board.forEach((card, i) => this.put(`b.${i}`, { seat: -1, index: i, count: 5, hero: false, shown: false, up: true }, card, this.boardPose(i)));
@@ -218,8 +220,8 @@ export class Show {
           break;
         case 'deal': {
           const spot = this.spotFor(e.seat, e.index);
-          spot.up = e.up;
-          const known = spot.hero || e.up;
+          spot.up = this.open || e.up;
+          const known = spot.hero || spot.up;
           const to = L.card(spot);
           const c = this.put(`${e.seat}.${e.index}`, spot, known ? e.card : -1, { ...L.deck, a: 0 });
           c.p = { ...L.deck };

@@ -12,6 +12,7 @@ Practise ten poker games against AI opponents, on a 2D or 3D table, with coaches
 - **Eight ranked coaches.** They unlock as your best rating rises, and later ones show more of the numbers.
 - **Live help you can switch off:** win percentage, a chip-tray evaluation bar, price to call, outs, chances of each hand.
 - **Decision grading:** every choice is rated from Best to Blunder with its estimated cost, and each game gets a score out of 100.
+- **Game review:** after any game, see your accuracy, the habits that cost you, and the key moments, then step through each hand on the table with every option graded.
 - **Statistics:** rating history, accuracy, hands entered, aggression, showdowns, leaks, hand reviews.
 - **Saved after every move.** Installs to a phone's home screen and works offline.
 

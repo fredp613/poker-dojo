@@ -29,6 +29,6 @@ export class App {
   }
   set<K extends keyof Settings>(k: K, v: Settings[K]) {
     this.settings[k] = v;
-    void this.patch({ settings: { ...this.profile.settings, ...this.settings } });
+    void this.patch({ settings: { ...this.profile.settings, revision: this.settings.revision, view: this.settings.view, [k]: v } });
   }
 }

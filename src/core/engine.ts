@@ -130,7 +130,7 @@ export function newGame(o: NewGame): GameState {
       bet: 0, total: 0, acted: false, faced: 0, last: '', drew: -1, place: 0, bought: stack,
     })),
     button: rng.int(o.players.length), handNo: 0, level: 0, handsPerLevel: o.handsPerLevel ?? 8, stakes, startingStack: stack,
-    phase: 'idle', street: 0, board: [], deck: [], muck: [], toAct: -1, currentBet: 0, raiseSize: 0, raises: 0, log: [], results: [], rng: rng.s,
+    phase: 'idle', street: 0, board: [], deck: [], muck: [], toAct: -1, currentBet: 0, raiseSize: 0, raises: 0, log: [], results: [], rng: [...rng.s],
   };
 }
 

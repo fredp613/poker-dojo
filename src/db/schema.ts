@@ -1,4 +1,5 @@
 import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import type { Replay } from '../core/replay';
 
 /** One schema, two homes: sql.js inside the browser (GitHub Pages) and better-sqlite3 behind Express. */
 export const users = sqliteTable('users', {
@@ -87,6 +88,13 @@ export const saves = sqliteTable('saves', {
 });
 
 export interface DecisionRecord {
+  /** Which action of the hand this was. Missing on hands played before replays existed. */
+  n?: number;
+  need?: number;
+  /** The analysed option closest to what was done. */
+  chose?: string;
+  /** The options considered, best first, valued in big blinds. */
+  lines?: { label: string; ev: number; freq: number }[];
   street: string;
   board: string;
   did: string;
@@ -102,6 +110,8 @@ export interface HandDetail {
   board: string;
   result: string;
   decisions: DecisionRecord[];
+  /** Dropped from old hands to keep the database small. */
+  replay?: Replay;
 }
 
 export type User = typeof users.$inferSelect;

@@ -41,6 +41,11 @@ test('odds, hint, grading and review', async ({ page }) => {
   await page.getByTestId('review').click();
   await expect(page.getByRole('heading', { name: 'Hand review' })).toBeVisible();
   await expect(page.locator('.review li').first()).toContainText('You chose');
+  await page.getByTestId('replay').click();
+  await expect(page.getByTestId('player')).toBeVisible();
+  await expect(page.getByTestId('verdict').getByTestId('grade')).toBeVisible();
+  await page.getByTestId('review-back').click();
+  await expect(page.getByTestId('next')).toBeVisible(); // back at the table, game intact
 });
 
 test('raising: slider, presets and all-in', async ({ page }) => {
@@ -92,7 +97,24 @@ test('a tournament runs to the end, rates the player and shows statistics', asyn
   await expect(page.getByTestId('ending')).toBeVisible();
   await expect(page.getByTestId('rating')).toHaveText(/\d+ [+-]\d+/);
   await expect(page.getByTestId('score')).toHaveText(/^\d+$/);
-  await page.getByRole('button', { name: 'See your statistics' }).click();
+  // Review: summary, key moments, then step through on the table.
+  await page.getByTestId('review-game').click();
+  await expect(page.getByTestId('review-accuracy')).toHaveText(/\d+%/);
+  await expect(page.getByTestId('takeaways')).not.toBeEmpty();
+  await page.getByTestId('step-through').click();
+  await expect(page.getByTestId('review-title')).toHaveText('Hand 1');
+  await expect(page.locator('.felt canvas')).toBeVisible();
+  await page.getByTestId('open-cards').click();
+  for (let i = 0; i < 40 && !/wins? /.test(await page.getByTestId('verdict').innerText()); i++) {
+    await page.getByTestId('step-next').click();
+    await page.waitForTimeout(120);
+  }
+  await expect(page.getByTestId('verdict')).toContainText(/wins? .*(gained|lost)/s);
+  await page.getByTestId('step-back').click();
+  await expect(page.getByTestId('verdict')).not.toContainText('big blinds.');
+  await page.getByTestId('review-back').click();
+  await expect(page.getByRole('heading', { name: 'Game review' })).toBeVisible();
+  await page.getByTestId('tab-stats').click();
   await expect(page.getByTestId('accuracy')).toHaveText(/\d+%/);
   await expect(page.locator('.chart')).toBeVisible();
   await page.getByTestId('tab-play').click();

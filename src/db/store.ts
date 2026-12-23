@@ -7,6 +7,8 @@ import * as t from './schema';
 // The driver result type differs between sql.js and better-sqlite3 and is never read.
 type Db = BaseSQLiteDatabase<'sync', any, any>;
 
+export const KEEP_REPLAYS = 400;
+
 export interface RawSql {
   exec(sql: string): unknown;
   version(): number;
@@ -84,6 +86,9 @@ export class Store {
   }
   addHand(h: t.Hand) {
     this.db.insert(t.hands).values(h).onConflictDoNothing().run();
+    // Step-by-step replays are kept for the newest hands only; results and grades stay for good.
+    const old = this.db.select({ id: t.hands.id }).from(t.hands).where(eq(t.hands.userId, h.userId)).orderBy(desc(t.hands.playedAt)).limit(5).offset(KEEP_REPLAYS).all() as { id: string }[];
+    for (const { id } of old) this.db.update(t.hands).set({ detail: sql`json_remove(${t.hands.detail}, '$.replay')` }).where(eq(t.hands.id, id)).run();
   }
   save(userId: string) {
     return (this.db.select().from(t.saves).where(eq(t.saves.userId, userId)).get() as { state: unknown } | undefined)?.state ?? null;

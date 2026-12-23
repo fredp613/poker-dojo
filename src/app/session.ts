@@ -5,6 +5,7 @@ import { cardToString } from '../core/cards';
 import { type Action, type GameState, type Mode, newGame } from '../core/engine';
 import { COACHES, type Coach } from '../core/coaches';
 import { gameScore, rateCash, rateTournament } from '../core/rating';
+import type { Replay } from '../core/replay';
 import type { Rng } from '../core/rng';
 import { describeHand, type VariantId, VARIANTS } from '../core/variants';
 import type { DecisionRecord, Hand, Profile, Session } from '../db/schema';
@@ -43,6 +44,9 @@ export interface SavedGame {
   meta: Meta;
   /** Number of the last hand already recorded, so a reload never counts it twice. */
   closed?: number;
+  /** The current hand so far: enough to replay it, and the grades already worked out. */
+  replay?: Replay;
+  records?: DecisionRecord[];
 }
 
 const uid = () => crypto.randomUUID();
@@ -70,11 +74,14 @@ export function readSave(x: unknown): SavedGame | null {
   return me && !me.out ? s : null;
 }
 
-export function gradeDecision(a: Analysis, did: Action, bb: number): DecisionRecord {
+export function gradeDecision(a: Analysis, did: Action, bb: number, n?: number): DecisionRecord {
   const j = judge(a, did);
+  const near = a.lines[j.chosen]!;
+  const raised = did.type === 'raise' && near.action.type === 'raise' ? near : null;
   return {
-    street: a.street, board: a.board, did: did.type === 'raise' && a.lines[j.chosen]?.action.type === 'raise' ? a.lines[j.chosen]!.label.replace(/\d+/, String(did.to)) : a.lines[j.chosen]!.label,
-    best: a.lines[a.best]!.label, grade: j.grade, lossBb: Math.round((j.loss / bb) * 100) / 100, accuracy: j.accuracy, equity: a.equity,
+    street: a.street, board: a.board, did: raised && raised.action.to !== did.to ? `${/^Bet/.test(raised.label) ? 'Bet' : 'Raise to'} ${did.to}` : a.lines[j.chosen]!.label,
+    best: a.lines[a.best]!.label, grade: j.grade, lossBb: Math.round((j.loss / bb) * 100) / 100, accuracy: j.accuracy, equity: a.equity, n, need: a.need, chose: a.lines[j.chosen]!.label,
+    lines: [...a.lines].sort((x, y) => y.ev - x.ev).slice(0, 5).map((l) => ({ label: l.label, ev: Math.round((l.ev / bb) * 100) / 100, freq: Math.round(l.freq * 100) / 100 })),
   };
 }
 
@@ -100,7 +107,7 @@ export function closeHand(s: SavedGame, decisions: DecisionRecord[], bb: number)
     bets: mine.filter((e) => e.type === 'raise').length, calls: mine.filter((e) => e.type === 'call').length,
     showdown, won: won > 0, accuracy: decisions.length ? decisions.reduce((a, d) => a + d.accuracy, 0) / decisions.length : null,
     evLossBb: decisions.reduce((a, d) => a + d.lossBb, 0),
-    detail: { no: g.handNo, hole: me.hole.map(cardToString).join(' '), board: g.board.map(cardToString).join(' '), result: resultText(g), decisions },
+    detail: { no: g.handNo, hole: me.hole.map(cardToString).join(' '), board: g.board.map(cardToString).join(' '), result: resultText(g), decisions, replay: s.replay },
   };
 }
 

@@ -70,6 +70,8 @@ export interface Stage {
 
 /** Evenly spaced seats around the table; seat 0 is the player, at the bottom. */
 export function seatAngle(i: number, n: number): number {
+  // With four players the side seats would sit level with the board, so lift them above it.
+  if (n === 4 && i % 2) return Math.PI * (i === 1 ? 1.13 : 1.87);
   return Math.PI / 2 + (i * 2 * Math.PI) / n;
 }
 

@@ -5,11 +5,17 @@ import initSqlJs from 'sql.js';
 import { describe, expect, it } from 'vitest';
 import { closeGame, closeHand, createGame, DEFAULT_SETUP, readSave, resultText } from '../../src/app/session';
 import { leaks, ratingLine, summarise } from '../../src/app/stats';
-import { act, legal, startHand } from '../../src/core/engine';
+import { reviewGame, worstGrade } from '../../src/app/review';
+import { withDefaults } from '../../src/app/settings';
+import { act, legal, newGame, startHand } from '../../src/core/engine';
+import { beginReplay, replayTo } from '../../src/core/replay';
+import { VARIANT_LIST } from '../../src/core/variants';
+import { decide } from '../../src/core/ai/bot';
+import { viewFor } from '../../src/core/engine';
 import { expectedScore, gameScore, rateCash, rateTournament } from '../../src/core/rating';
 import { Rng } from '../../src/core/rng';
 import type { Hand, Profile, User } from '../../src/db/schema';
-import { migrate, Store } from '../../src/db/store';
+import { KEEP_REPLAYS, migrate, Store } from '../../src/db/store';
 
 describe('rating', () => {
   const foes = (place: number, n = 6, rating = 1000) => Array.from({ length: n }, (_, i) => ({ rating, place: i + 1 })).filter((f) => f.place !== place);
@@ -87,6 +93,45 @@ const hand = (i: number, o: Partial<Hand> = {}): Hand => ({
   detail: { no: i, hole: 'As Kd', board: '', result: '', decisions: [{ street: 'River', board: '', did: 'Call 20', best: 'Fold', grade: 'mistake', lossBb: 1, accuracy: 60, equity: 0.2 }] }, ...o,
 });
 
+describe('game review', () => {
+  it('replays every game exactly, from any step', () => {
+    for (const v of VARIANT_LIST) {
+      const rng = Rng.fromSeed(77);
+      const g = newGame({ variant: v.id, mode: 'tournament', handsPerLevel: 2, rng, players: [1, 2, 3, 1].map((level, i) => ({ name: `${i}`, avatar: '', bot: { level, style: 'loose' } })) });
+      for (let n = 0; n < 4 && g.phase !== 'over'; n++) {
+        const r = beginReplay(g);
+        startHand(g);
+        const states = [structuredClone(g)];
+        while (g.phase === 'bet' || g.phase === 'draw') {
+          const a = decide(viewFor(g, g.toAct), rng);
+          r.acts.push(a);
+          act(g, a);
+          states.push(structuredClone(g));
+        }
+        const stored = JSON.parse(JSON.stringify(r));
+        expect(JSON.stringify(stored).length).toBeLessThan(5000);
+        states.forEach((s, i) => expect(replayTo(stored, i).g).toEqual(s));
+      }
+    }
+  });
+  it('finds the costly decisions and names the habit behind them', () => {
+    const d = (did: string, best: string, grade: string, lossBb: number, street = 'River') => ({ street, board: '', did, best, grade, lossBb, accuracy: 50, equity: 0.3 });
+    const h = (no: number, decisions: ReturnType<typeof d>[], sessionId = 's') => hand(no, { sessionId, detail: { no, hole: 'As Kd', board: '', result: '', decisions } });
+    const r = reviewGame([h(2, [d('Call 40', 'Fold', 'blunder', 6), d('Check', 'Check', 'best', 0, 'Flop')]), h(1, [d('Call 20', 'Fold', 'mistake', 2), d('Check', 'Bet 20 (50% pot)', 'inaccuracy', 1)]), h(3, [d('Fold', 'Call 9', 'blunder', 99)], 'other')], 's');
+    expect(r.hands.map((x) => x.detail.no)).toEqual([1, 2]);
+    expect(r.moments.map((m) => m.d.lossBb)).toEqual([6, 2, 1]);
+    expect(r.takeaways[0]).toMatchObject({ title: 'You called when folding was better', times: 2, cost: 8 });
+    expect(r.takeaways[1]!.title).toBe('You checked when betting was better');
+    expect(r.grades).toMatchObject({ best: 1, blunder: 1, mistake: 1, inaccuracy: 1 });
+    expect(worstGrade(r.hands[1]!)).toBe('blunder');
+  });
+  it('3D is the default, moves existing players over once, then respects their choice', () => {
+    expect(withDefaults({}).view).toBe('3d');
+    expect(withDefaults({ view: '2d', sound: false })).toMatchObject({ view: '3d', sound: false });
+    expect(withDefaults({ view: '2d', revision: 2 }).view).toBe('2d');
+  });
+});
+
 describe('statistics', () => {
   it('adds up', () => {
     const s = summarise([hand(1), hand(2, { vpip: false, won: true, netBb: 5, bets: 2 })]);
@@ -143,6 +188,12 @@ describe('storage, on both SQLite engines', async () => {
       s.addHand(hand(1));
       s.addHand(hand(2));
       expect(s.hands('u').map((x) => x.id)).toEqual(['h2', 'h1']);
+      for (let i = 10; i < 10 + KEEP_REPLAYS; i++) s.addHand(hand(i, { detail: { ...hand(i).detail, replay: { start: {} as never, acts: [] } } }));
+      s.addHand(hand(5000));
+      s.addHand(hand(5001));
+      const kept = s.hands('u').filter((x) => x.detail.replay);
+      expect(kept).toHaveLength(KEEP_REPLAYS - 2);
+      expect(s.hands('u').find((x) => x.id === 'h10')!.detail).toMatchObject({ no: 10, decisions: [{ grade: 'mistake' }] });
       s.putSave('u', { a: 1 }, 1);
       s.putSave('u', { a: 2 }, 2);
       expect(s.save('u')).toEqual({ a: 2 });

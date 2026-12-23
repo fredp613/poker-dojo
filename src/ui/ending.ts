@@ -23,7 +23,8 @@ export function endingScreen(app: App, s: SavedGame, e: Ending) {
     e.unlocked.length ? h('section', { class: 'unlocked' }, h('h2', null, e.unlocked.length === 1 ? 'New coach' : 'New coaches'), e.unlocked.map((c) => h('div', { class: 'person' }, face(c.id), h('div', null, h('strong', null, c.name), h('p', null, c.focus))))) : null,
     s.meta.accN ? h('section', null, h('h2', null, 'Your decisions'), h('ul', { class: 'grades' }, (Object.keys(GRADES) as Grade[]).map((g) => h('li', null, gradeMark(g), h('span', { class: 'num' }, String(s.meta.grades[g] ?? 0)))))) : null,
     h('div', { class: 'stack-btns' },
-      h('button', { class: 'btn primary', 'data-testid': 'again', onclick: () => {
+      h('button', { class: 'btn primary', 'data-testid': 'review-game', onclick: () => app.go(`review/${x.id}`) }, 'Review this game'),
+      h('button', { class: 'btn', 'data-testid': 'again', onclick: () => {
         app.save = createGame({ variant: s.g.variant, mode: s.g.mode, players: s.g.seats.length, level: s.meta.level, pace: s.g.handsPerLevel, depth: s.g.startingStack / s.g.stakes.bb }, app.me.username);
         app.go('table');
       } }, 'Play again'),

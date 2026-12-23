@@ -191,7 +191,7 @@ export async function createStage3D(deck: DeckStyle): Promise<Stage> {
           const span = step * mid + (CARD_W * s) / 2;
           const x = Math.max(-half.x + span - 0.1, Math.min(half.x - span + 0.1, p.x * inward));
           const top = p.z < -half.z * 0.6;
-          return pose({ x: x + (c.index - mid) * step, y: p.z + (top ? 0.42 : -0.34), z: 0.012 + c.index * 0.01 + (c.shown ? 0.1 : 0), s, flip: c.up || c.shown ? 1 : 0, rot: c.shown ? 0 : (c.index - mid) * -0.08, tilt: c.shown ? 0.25 : 0 });
+          return pose({ x: x + (c.index - mid) * step, y: c.shown && tall && p.z > 0 ? Math.max(0.92, p.z - 0.34) : p.z + (top ? 0.42 : -0.34), z: 0.012 + c.index * 0.01 + (c.shown ? 0.1 : 0), s, flip: c.up || c.shown ? 1 : 0, rot: c.shown ? 0 : (c.index - mid) * -0.08, tilt: c.shown ? 0.25 : 0 });
         },
         bet: (s) => {
           if (s === 0) return pose({ x: 0, y: half.z - CARD_H * heroS * 0.62 - 0.85 });

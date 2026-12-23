@@ -17,6 +17,8 @@ import { rack } from './rack';
 import { gradeMark, handReview } from './review';
 import { settingsForm } from './settings';
 import { play, setSound } from './sound';
+import { createStage } from './stage';
+import { beginReplay } from '../core/replay';
 import { endingScreen } from './ending';
 
 interface Plate {
@@ -51,7 +53,7 @@ export class TableScreen {
   private show: Show | null = null;
   private dead = false;
   private rushing = false;
-  private decisions: Promise<DecisionRecord | null>[] = [];
+  private decisions: Promise<void>[] = [];
   private pending: { analysis: Promise<Analysis>; at: string } | null = null;
   private lastOdds: Odds | null = null;
   private marked = new Set<number>();
@@ -103,7 +105,7 @@ export class TableScreen {
     const kind = this.app.settings.view;
     let stage: Stage;
     try {
-      stage = kind === '3d' ? await (await import('../table/stage3d')).createStage3D(this.app.settings.deck) : await (await import('../table/stage2d')).createStage2D(this.app.settings.deck);
+      stage = await createStage(kind, this.app.settings.deck);
     } catch (e) {
       console.error(e);
       if (kind === '3d') {
@@ -336,6 +338,8 @@ export class TableScreen {
     this.coachLine.hidden = true;
     this.controls.replaceChildren();
     if (this.g.mode === 'cash') for (const s of this.g.seats) if (s.bot && s.stack < this.g.startingStack * 0.4) reload(this.g, s.id);
+    this.saved.replay = beginReplay(this.g);
+    this.saved.records = [];
     const ev = startHand(this.g);
     this.handBb = this.g.stakes.bb;
     this.persist();
@@ -345,6 +349,7 @@ export class TableScreen {
 
   private async apply(a: Action) {
     const ev = act(this.g, a);
+    this.saved.replay?.acts.push(a);
     this.persist();
     await this.show?.play(ev);
     if (this.dead) return;
@@ -531,16 +536,18 @@ export class TableScreen {
     const bb = this.handBb || g.stakes.bb;
     const coach = coachById(this.app.profile.coachId);
     const turn = g.log.length;
+    const n = this.saved.replay?.acts.length;
+    const records = (this.saved.records ??= []);
     this.controls.replaceChildren();
     this.over.querySelectorAll('.pick').forEach((x) => x.remove());
     this.decisions.push(p.analysis.then((x) => {
-      const rec = gradeDecision(x, a, bb);
+      const rec = gradeDecision(x, a, bb, n);
+      records.push(rec);
       if (this.app.settings.coachTalk && !this.dead && !this.pending) {
         this.coachLine.hidden = false;
         this.coachLine.replaceChildren(gradeMark(rec.grade), ` ${reaction(coach, judge(x, a), x, turn)}`);
       }
-      return rec;
-    }).catch(() => null));
+    }).catch(() => {}));
     void this.apply(a).then(() => this.loop()).catch((e) => {
       console.error(e);
       toast('That move is not allowed here.');
@@ -557,14 +564,15 @@ export class TableScreen {
     this.readout.textContent = text;
     this.say.textContent = text;
     if (this.app.settings.revealFolded) for (const s of g.seats) if (s.id !== g.hero && s.total > 0 && s.folded) this.show?.reveal(s.id, s.hole);
-    const records = (await Promise.all(this.decisions)).filter((x): x is DecisionRecord => x !== null);
+    await Promise.all(this.decisions);
+    const records = this.saved.records ?? [];
     if (this.dead) return;
     if (this.saved.closed !== g.handNo) {
       this.saved.closed = g.handNo;
       const row = closeHand(this.saved, records, this.handBb || g.stakes.bb);
       void this.app.api.addHand(row).catch(() => toast('This hand could not be saved.'));
-      this.lastRecords = records;
     }
+    this.lastRecords = records;
     this.persist();
     if (g.phase === 'over' || this.me.out) return void this.finish();
     const buttons: Node[] = [];
@@ -579,7 +587,7 @@ export class TableScreen {
         next();
       } }, `Buy in again for ${this.fmt(g.startingStack)}`));
     } else {
-      if (this.lastRecords.length) buttons.push(h('button', { class: 'btn', 'data-testid': 'review', onclick: () => sheet('Hand review', handReview(this.lastRecords, this.me.hole.map(cardToString).join(' '), text)) }, 'Review hand'));
+      if (this.lastRecords.length) buttons.push(h('button', { class: 'btn', 'data-testid': 'review', onclick: () => sheet('Hand review', [this.saved.replay ? h('button', { class: 'btn primary', 'data-testid': 'replay', onclick: () => this.app.go(`review/${this.saved.meta.id}/${g.handNo}`) }, 'Replay on the table') : null, handReview(this.lastRecords, this.me.hole.map(cardToString).join(' '), text)]) }, 'Review hand'));
       if (g.mode === 'cash' && this.me.stack < g.startingStack) buttons.push(h('button', { class: 'btn', onclick: () => {
         toast(`Added ${this.fmt(reload(g, g.hero))}`);
         this.syncText();

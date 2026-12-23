@@ -67,7 +67,7 @@ export async function createStage2D(deck: DeckStyle): Promise<Stage> {
         return { x: geo.cx + Math.sign(c) * Math.abs(c) ** p * geo.rx * k, y: geo.cy + Math.sign(s) * Math.abs(s) ** p * geo.ry * k };
       };
       for (let i = 0; i < 6; i++) plates[i] = i === 0 ? { x: geo.cx, y: H - 10 } : at(i, 1);
-      const boardY = geo.cy - (tall ? 4 : 6);
+      const boardY = geo.cy + (tall ? 8 : -6);
       stage.layout = {
         arc: 40,
         deck: pose({ x: geo.cx, y: geo.cy - geo.ry * 0.62, s: 0.5 * (cw / ATLAS.cw), z: 1 }),
@@ -88,7 +88,8 @@ export async function createStage2D(deck: DeckStyle): Promise<Stage> {
           const span = step * (c.count - 1);
           // Keep the row on screen even for seats against the edge.
           const cx = Math.max(span / 2 + w / 2 + 3, Math.min(W - span / 2 - w / 2 - 3, p.x));
-          const above = p.y > geo.cy - geo.ry * 0.8;
+          // Hidden cards tuck in above the plate. Revealed ones go below it when above would cover the board.
+          const above = p.y > geo.cy - geo.ry * 0.8 && !(c.shown && c.count === 2 && p.y > geo.cy);
           return pose({ x: cx + (c.index - (c.count - 1) / 2) * step, y: above ? p.y - 38 - w * 0.55 : p.y + 40 + w * 0.6, s: w / ATLAS.cw, flip: c.up || c.shown ? 1 : 0, z: (c.shown ? 3 : 1) + c.index * 0.01, rot: c.count <= 2 && !c.shown ? (c.index - 0.5) * 0.16 : 0 });
         },
         bet: (s) => {

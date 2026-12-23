@@ -19,6 +19,8 @@ server/        Express, Passport, sessions
 
 **Events drive animation.** `act()` finishes the rules instantly and returns what happened. `Show` replays the events. The game can never be left half-way by a dropped frame, and both tables share one choreography.
 
+**Replays are re-played, not recorded.** A hand is saved as the table before the deal, the shuffle state and the list of actions (`src/core/replay.ts`). Running the engine again rebuilds any step. If a rule in the engine changes, older replays may come out differently, so keep `startHand()` and `act()` stable or drop old replays. The newest 400 are kept.
+
 **A stage is small.** To add a third look, implement `Stage` in `src/table/pose.ts`: place a card, a chip stack and a button, and say where seats are.
 
 **Views, not trust.** AI code takes the result of `viewFor(game, seat)`. Do not pass a raw `GameState` to anything in `ai/`.
