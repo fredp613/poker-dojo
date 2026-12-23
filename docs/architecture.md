@@ -31,6 +31,12 @@ server/        Express, Passport, sessions
 
 **The table adapts to the device.** With people on screen it draws continuously, so it watches how late each frame arrives. A device that falls behind first loses shadows and some sharpness, then people move only when they act. Drawing never takes more than about half the time, so buttons stay quick.
 
+**Feelings are data, not magic.** `src/core/mind.ts` is pure and seeded. `Character` (personality, experience, record) lasts between games in the `characters` table; `Mind` (meters, mood) lives in the saved game. Bots receive only a `Tone` of three capped numbers, so a mood can never carry hidden cards. `outcome()` reads finished hands and nothing a player at the table could not have seen.
+
+**A theme is a set of colours.** `src/ui/themes.ts` fills the variables at the top of `styles.css`. What players do (`--raise`, `--call`, `--allin`) keeps the same colours in every theme and only changes in colour-blind mode.
+
+**Decks are drawn once.** `npm run art` renders each into one sheet. A new deck is an entry in `src/table/atlas.ts` and a face function in `scripts/`. Real players, teams and leagues are off limits: invent them.
+
 ## Threat notes
 
 | Item | Pages | Express |

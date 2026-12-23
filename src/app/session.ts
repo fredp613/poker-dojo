@@ -5,6 +5,7 @@ import { cardToString } from '../core/cards';
 import { type Action, type GameState, type Mode, newGame } from '../core/engine';
 import { COACHES, type Coach } from '../core/coaches';
 import { gameScore, rateCash, rateTournament } from '../core/rating';
+import type { Mind } from '../core/mind';
 import type { Replay } from '../core/replay';
 import type { Rng } from '../core/rng';
 import { describeHand, type VariantId, VARIANTS } from '../core/variants';
@@ -50,6 +51,10 @@ export interface SavedGame {
   records?: DecisionRecord[];
   /** Camera and table design picked during this game, when different from the default. */
   look?: { view: ViewId; design: DesignId };
+  /** How everyone feels, by seat. */
+  minds?: Mind[];
+  /** The hand in which you last said something to each seat. */
+  spoken?: Record<number, number>;
 }
 
 const uid = () => crypto.randomUUID();

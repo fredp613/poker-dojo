@@ -6,6 +6,8 @@ import { START_RATING } from '../core/rating';
 import { type VariantId, VARIANTS } from '../core/variants';
 import type { Hand } from '../db/schema';
 import { choice, h, sheet } from './dom';
+import { characterOf } from '../app/minds';
+import { record } from './player-sheet';
 import { gradeMark, handReview } from './review';
 import { ordinal } from './table-screen';
 import { ratingChart } from './chart';
@@ -30,7 +32,7 @@ export function statsScreen(app: App) {
       choice('Show', [{ value: 'all' as const, label: 'All' }, { value: 'tournament' as const, label: 'Tournaments' }, { value: 'cash' as const, label: 'Cash' }], mode, (m) => {
         mode = m;
         draw();
-      }), body);
+      }), h('section', null, h('h2', null, 'Your character'), record(characterOf(app, 'you'))), body);
     draw();
   });
   return root;

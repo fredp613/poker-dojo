@@ -97,6 +97,37 @@ export class Show {
     }, delay);
   }
 
+  /** Your cards lie face down until you lift them. */
+  covered = false;
+  /** How far they are lifted, 0–1. */
+  private lift = 0;
+
+  private at(c: CardSpot): Pose {
+    const p = this.stage.layout.card(c);
+    if (!c.hero || !this.covered || this.open) return p;
+    // Tipped back towards you: the further you pull, the more of the face you see.
+    return { ...p, flip: Math.min(1, this.lift * 1.25) * 0.93, z: p.z + this.lift * p.s * 0.14, rot: p.rot * (1 - this.lift * 0.5) };
+  }
+  /** Lift or drop your cards. Follows a finger, so it moves at once unless `ms` says otherwise. */
+  peek(lift: number, ms = 0) {
+    this.lift = lift;
+    const g = this.g();
+    for (const [k, c] of this.cards) {
+      if (Number(k.split('.')[0]) !== g.hero || !k.includes('.') || k.startsWith('b')) continue;
+      if (ms) void this.move(c, this.at(c.spot), ms);
+      else {
+        c.p = this.at(c.spot);
+        c.t.place(c.p);
+      }
+    }
+    this.kick();
+  }
+  cover(on: boolean) {
+    if (this.covered === on) return;
+    this.covered = on;
+    this.peek(0, 260);
+  }
+
   private spotFor(seat: number, index: number, shown = false): CardSpot {
     const g = this.g();
     const s = g.seats[seat]!;
@@ -137,7 +168,7 @@ export class Show {
       const shown = over && s.up.every(Boolean) && s.id !== g.hero;
       const spot = this.spotFor(s.id, i, shown);
       const known = this.open || s.id === g.hero || s.up[i];
-      this.put(`${s.id}.${i}`, spot, known ? card : -1, this.stage.layout.card(spot));
+      this.put(`${s.id}.${i}`, spot, known ? card : -1, this.at(spot));
     });
     g.board.forEach((card, i) => this.put(`b.${i}`, { seat: -1, index: i, count: 5, hero: false, shown: false, up: true }, card, this.boardPose(i)));
     for (const s of g.seats) if (s.bet > 0) this.setBet(s.id, s.bet);
@@ -222,7 +253,7 @@ export class Show {
           const spot = this.spotFor(e.seat, e.index);
           spot.up = this.open || e.up;
           const known = spot.hero || spot.up;
-          const to = L.card(spot);
+          const to = this.at(spot);
           const c = this.put(`${e.seat}.${e.index}`, spot, known ? e.card : -1, { ...L.deck, a: 0 });
           c.p = { ...L.deck };
           deals.push(this.move(c, to, 300, L.arc, n++ * 62));

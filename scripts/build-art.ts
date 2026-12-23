@@ -14,6 +14,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ATLAS } from '../src/table/atlas';
 import { COACHES } from '../src/core/coaches';
+import { DECKS } from '../src/table/atlas';
+import { PIP, themedBack, themedFace } from './themed-decks';
 import { OPPONENTS } from '../src/app/opponents';
 
 const KEN = '23456789TJQKA';
@@ -24,13 +26,7 @@ const file = (rank: number, suit: number) => {
 const svg = (name: string) => renderToStaticMarkup(createElement((cards as unknown as Record<string, never>)[name]!, { style: { width: '100%', height: '100%', display: 'block' } }));
 
 const { cw, ch, cols } = ATLAS;
-const INK = { two: ['#1b1f2a', '#c8202f', '#c8202f', '#1b1f2a'], four: ['#1c7a43', '#1f5fbf', '#c8202f', '#1b1f2a'] };
-const PIP = [
-  'M50 8c-13 0-22 10-22 21 0 5 2 9 4 12-15-2-26 7-26 20 0 12 9 21 21 21 9 0 16-5 19-12-1 12-5 19-12 24h32c-7-5-11-12-12-24 3 7 10 12 19 12 12 0 21-9 21-21 0-13-11-22-26-20 2-3 4-7 4-12C72 18 63 8 50 8z',
-  'M50 4 86 50 50 96 14 50z',
-  'M50 92C24 70 6 54 6 33 6 18 17 8 30 8c9 0 16 5 20 13C54 13 61 8 70 8c13 0 24 10 24 25 0 21-18 37-44 59z',
-  'M50 6C36 24 8 40 8 60c0 12 9 21 20 21 8 0 14-4 18-10-1 11-5 18-11 23h30c-6-5-10-12-11-23 4 6 10 10 18 10 11 0 20-9 20-21C92 40 64 24 50 6z',
-];
+const INK = { two: ['#1b1f2a', '#c8202f', '#c8202f', '#1b1f2a'], /* Chosen to stay apart for all common kinds of colour blindness. */ four: ['#00a06a', '#1f4fc4', '#b8230f', '#1b1f2a'] };
 
 function bigFace(rank: number, suit: number, ink: string): string {
   const r = KEN[rank] === 'T' ? '10' : KEN[rank]!;
@@ -55,10 +51,17 @@ function back(a: string, b: string, c: string): string {
 
 const backs = [back('#3b2a56', '#8f7bb8', '#f3c14b'), back('#a5322f', '#e58a78', '#fdf1d6'), back('#14555a', '#5fb0a8', '#f3c14b')];
 const classic = (r: number, s: number) => `<div style="width:${cw}px;height:${ch}px">${svg(file(r, s))}</div>`;
+const jumbo = (rank: number, suit: number) => {
+  const ink = INK.two[suit]!;
+  const r = KEN[rank] === 'T' ? '10' : KEN[rank]!;
+  return `<svg width="${cw}" height="${ch}" viewBox="0 0 240 336" xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="238" height="334" rx="18" fill="#fdfcf8" stroke="#c9c5ba" stroke-width="2"/><text x="${r === '10' ? 6 : 18}" y="162" font-family="Rokkitt" font-weight="800" font-size="206" letter-spacing="${r === '10' ? -22 : 0}" fill="${ink}">${r}</text><svg x="${66}" y="178" width="146" height="146" viewBox="0 0 100 100"><path d="${PIP[suit]}" fill="${ink}"/></svg></svg>`;
+};
+const vintage = (r: number, s: number) => `<div style="width:${cw}px;height:${ch}px;border-radius:15px;overflow:hidden;background:radial-gradient(ellipse at 45% 40%,#f3e4c0,#e6cf9e 70%,#cfae74)"><div style="width:100%;height:100%;mix-blend-mode:multiply;filter:sepia(.45) contrast(.92)">${classic(r, s)}</div></div>`;
 const decks: Record<string, (r: number, s: number) => string> = {
   big: (r, s) => bigFace(r, s, INK.two[s]!),
   four: (r, s) => bigFace(r, s, INK.four[s]!),
-  classic,
+  classic, jumbo, vintage,
+  ...Object.fromEntries(DECKS.filter((d) => d.kind === 'themed').map((d) => [d.id, (r: number, s: number) => themedFace(d.id, r, s)])),
 };
 
 mkdirSync('public/art/faces', { recursive: true });
@@ -70,7 +73,7 @@ const font = readFileSync('node_modules/@fontsource-variable/rokkitt/files/rokki
 for (const [name, face] of Object.entries(decks)) {
   let html = '';
   for (let i = 0; i < 65; i++) {
-    const c = i < 52 ? face(i >> 2, i & 3) : i < 55 ? backs[i - 52]! : '';
+    const c = i < 52 ? face(i >> 2, i & 3) : i < 55 ? (i === 52 && DECKS.find((d) => d.id === name)?.kind === 'themed' ? themedBack(name) : backs[i - 52]!) : '';
     html += `<div style="position:absolute;left:${(i % cols) * cw}px;top:${Math.floor(i / cols) * ch}px;width:${cw}px;height:${ch}px">${c}</div>`;
   }
   await page.setContent(`<style>@font-face{font-family:Rokkitt;font-weight:100 900;src:url(data:font/woff2;base64,${font})}body{margin:0}</style>${html}`);
@@ -82,9 +85,21 @@ for (const [name, face] of Object.entries(decks)) {
     await img.decode();
     const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
     c.getContext('2d')!.drawImage(img, 0, 0);
-    return c.toDataURL('image/webp', 0.86).split(',')[1]!;
+    return c.toDataURL('image/webp', 0.82).split(',')[1]!;
   }, png.toString('base64'));
   writeFileSync(`public/art/deck-${name}.webp`, Buffer.from(webp, 'base64'));
+  // A small fan of four cards for the deck picker.
+  const thumb = await page.evaluate(async ([b64, w, h, c]) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const out = Object.assign(document.createElement('canvas'), { width: 300, height: 126 });
+    const x = out.getContext('2d')!;
+    x.imageSmoothingQuality = 'high';
+    [47, 42, 37, 48].forEach((i, k) => x.drawImage(img, (i % c) * w, Math.floor(i / c) * h, w, h, k * 71, 3, 86, 120));
+    return out.toDataURL('image/webp', 0.86).split(',')[1]!;
+  }, [png.toString('base64'), cw, ch, cols] as const);
+  writeFileSync(`public/art/thumb-${name}.webp`, Buffer.from(thumb, 'base64'));
 }
 
 const TONES = ['f6c650', '8cc7f0', 'f0937a', '7fc8a9', 'c9b3ea', 'f3a9c0', 'b9d46a', 'e8b98a'];

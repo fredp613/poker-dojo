@@ -1,4 +1,5 @@
-import type { DesignId, Signal, ViewId } from './looks';
+import type { Mood } from '../core/mind';
+import type { CardSize, DesignId, Signal, ViewId } from './looks';
 
 /** Where an object sits, in table units: roughly 30 cm each. */
 export interface Pose {
@@ -61,11 +62,19 @@ export interface Stage {
   readonly people: boolean;
   setView(v: ViewId): void;
   setDesign(d: DesignId): void;
+  /** Takes effect at the next resize. */
+  setCardSize(s: CardSize): void;
+  /** How a player feels, shown on their face when they are drawn as a person. */
+  mood(spot: number, m: Mood | null): void;
   /** Who sits where, by portrait id; null leaves the seat empty. Index 0 is the player. */
   seatPeople(ids: (string | null)[]): void;
   /** Light up a seat and act out what its player did. `quiet` sets the state without the motion. */
   signal(spot: number, s: Signal, quiet?: boolean): void;
   turn(spot: number): void;
+  /** Where the top edge of your cards is on screen. */
+  readonly heroTop: number;
+  /** Width of one of your cards on screen, in CSS pixels. */
+  readonly heroWidth: number;
   layout: Layout;
   resize(w: number, h: number, seats: number, hole: number): void;
   card(): Thing;

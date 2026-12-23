@@ -1,7 +1,9 @@
+import { type Character, readCharacter } from '../core/mind';
 import type { Profile, Session } from '../db/schema';
 import type { Backend, Me } from './backend';
 import { Brain } from './brain';
 import { readSave, type SavedGame } from './session';
+import { applyTheme } from '../ui/themes';
 import { type Settings, withDefaults } from './settings';
 
 /** Shared state for every screen after sign-in. */
@@ -10,6 +12,7 @@ export class App {
   profile!: Profile;
   sessions: Session[] = [];
   save: SavedGame | null = null;
+  characters = new Map<string, Character>();
   settings: Settings = withDefaults({});
   brain = new Brain();
 
@@ -22,6 +25,8 @@ export class App {
     this.sessions = s.sessions;
     this.save = readSave(s.save);
     this.settings = withDefaults(s.profile.settings);
+    this.characters = new Map((s.characters ?? []).map(readCharacter).filter((c) => c !== null).map((c) => [c.id, c]));
+    applyTheme(this.settings.theme, this.settings.colourSafe);
   }
   async patch(p: Partial<Profile>) {
     Object.assign(this.profile, p);
@@ -29,6 +34,7 @@ export class App {
   }
   set<K extends keyof Settings>(k: K, v: Settings[K]) {
     this.settings[k] = v;
+    if (k === 'theme' || k === 'colourSafe') applyTheme(this.settings.theme, this.settings.colourSafe);
     void this.patch({ settings: { ...this.profile.settings, revision: this.settings.revision, view: this.settings.view, [k]: v } });
   }
 }

@@ -1,3 +1,4 @@
+import { newCharacter } from '../../src/core/mind';
 import Sqlite from 'better-sqlite3';
 import { drizzle as onDisk } from 'drizzle-orm/better-sqlite3';
 import { drizzle as inWasm } from 'drizzle-orm/sql-js';
@@ -222,7 +223,12 @@ describe('storage, on both SQLite engines', async () => {
       s.putSave('u', { a: 1 }, 1);
       s.putSave('u', { a: 2 }, 2);
       expect(s.save('u')).toEqual({ a: 2 });
+      const you = newCharacter('you', { o: 0, c: 0, e: 0, a: 0, n: 0 });
+      s.saveCharacters('u', [you, { ...you, id: 'dot' }], 1);
+      s.saveCharacters('u', [{ ...you, xp: 12.5 }], 2);
+      expect(s.characters('u').map((c) => [c.id, c.xp]).sort()).toEqual([['dot', 0], ['you', 12.5]]);
       s.resetProgress('u');
+      expect(s.characters('u')).toEqual([]);
       expect([s.hands('u').length, s.save('u'), s.profile('u').cashRating]).toEqual([0, null, 1000]);
       expect(s.userByName('Fred')).toBeDefined();
     });

@@ -18,6 +18,9 @@ Poker practice app. Read `README.md` for features and `docs/architecture.md` for
 - All SQL goes in `src/db/store.ts` and must work on both drivers. After editing `schema.ts`, run `npm run db:generate` and commit `drizzle/` and `src/db/migrations.ts`. Never edit a released migration.
 - Scores from `eval.ts` are "higher wins" for every game, including low ones.
 - Changing `src/core/ai`? Run `npm run calibrate` and update `docs/calibration.md`. Level order must hold.
+- Moods reach the bots only as a `Tone` from `toneOf()`. After changing `src/core/mind.ts`, check level order with `npm run calibrate -- nlhe 1500 moods`.
+- Colours: use the variables, never a fixed colour, or a theme will break. `tests/e2e/style.spec.ts` checks contrast in all six.
+- Decks and characters show invented people only. No real athletes, clubs, leagues or logos.
 - Text goes through `h()` as text nodes. Do not use `innerHTML` with anything a person typed.
 - A new CDN library needs an entry in `vite.config.ts` (URL, hash, external) and in the service worker rules if it is not on jsDelivr.
 

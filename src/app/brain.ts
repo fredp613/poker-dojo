@@ -1,5 +1,6 @@
 import type { Analysis, Odds } from '../core/ai/analysis';
 import type { Action, GameState } from '../core/engine';
+import type { Tone } from '../core/mind';
 import type { BrainRequest } from '../worker/brain.worker';
 
 type Ask = BrainRequest extends infer R ? (R extends { id: number } ? Omit<R, 'id'> : never) : never;
@@ -29,7 +30,7 @@ class Pool {
 export class Brain {
   private table = new Pool();
   private study = new Pool();
-  decide = (view: GameState) => this.table.ask<Action>({ op: 'decide', view });
+  decide = (view: GameState, tone?: Tone) => this.table.ask<Action>({ op: 'decide', view, tone });
   odds = (view: GameState, me: number, read: boolean) => this.study.ask<Odds>({ op: 'odds', view, me, read });
   analyse = (view: GameState, me: number, effort: number) => this.study.ask<Analysis>({ op: 'analyse', view, me, effort });
 }

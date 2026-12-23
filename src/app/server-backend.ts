@@ -1,5 +1,6 @@
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from '@simplewebauthn/browser';
 import type { AdminKey, InviteRole, NewInvite } from '../auth/invites';
+import type { Character } from '../core/mind';
 import type { Hand, Invite, Profile, Session } from '../db/schema';
 import { type Backend, type Me, type Snapshot, UserError } from './backend';
 
@@ -37,5 +38,6 @@ export class ServerBackend implements Backend {
   addHand = (h: Omit<Hand, 'userId'>) => call<void>('POST', 'hands', h);
   putSave = (state: unknown) => call<void>('PUT', 'save', { state });
   clearSave = () => call<void>('DELETE', 'save');
+  saveCharacters = (list: Character[]) => call<void>('PUT', 'characters', { list });
   resetProgress = () => call<void>('POST', 'reset', {});
 }

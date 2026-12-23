@@ -22,6 +22,11 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/limelight": "^5.3.1",
+    "@fontsource/playfair-display-sc": "^5.3.1",
+    "@fontsource/shrikhand": "^5.3.1",
+    "@fontsource/special-elite": "^5.3.1",
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.1",
     "better-sqlite3": "^13.2.0",

@@ -1,3 +1,4 @@
+import { type Character, readCharacter } from '../src/core/mind';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -261,7 +262,7 @@ export function createApp(cfg: Config) {
 
   api.use(need());
   const uid = (req: Request) => req.user!.id;
-  api.get('/snapshot', (req, res) => void res.json({ profile: store.profile(uid(req)), sessions: store.sessions(uid(req)), save: store.save(uid(req)) }));
+  api.get('/snapshot', (req, res) => void res.json({ profile: store.profile(uid(req)), sessions: store.sessions(uid(req)), save: store.save(uid(req)), characters: store.characters(uid(req)) }));
   api.get('/hands', (req, res) => void res.json(store.hands(uid(req))));
   api.patch('/profile', (req, res) => {
     const allowed = ['tournamentRating', 'tournamentGames', 'cashRating', 'cashGames', 'peakRating', 'coachId', 'settings'] as const;
@@ -283,6 +284,12 @@ export function createApp(cfg: Config) {
   });
   api.delete('/save', (req, res) => {
     store.clearSave(uid(req));
+    res.json({});
+  });
+  api.put('/characters', (req, res) => {
+    const list = Array.isArray(req.body?.list) ? req.body.list.slice(0, 20) : [];
+    const clean = list.map((c: unknown) => readCharacter(c)).filter((c: Character | null) => c !== null);
+    store.saveCharacters(uid(req), clean, Date.now());
     res.json({});
   });
   api.post('/reset', (req, res) => {

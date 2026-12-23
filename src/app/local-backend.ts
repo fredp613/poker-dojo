@@ -1,3 +1,4 @@
+import type { Character } from '../core/mind';
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/browser';
 import { drizzle } from 'drizzle-orm/sql-js';
 import type { Database, SqlJsStatic } from 'sql.js';
@@ -241,7 +242,7 @@ export class LocalBackend implements Backend {
 
   async snapshot() {
     const id = this.uid();
-    return { profile: this.store.profile(id), sessions: this.store.sessions(id), save: this.store.save(id) };
+    return { profile: this.store.profile(id), sessions: this.store.sessions(id), save: this.store.save(id), characters: this.store.characters(id) };
   }
   async hands() {
     return this.store.hands(this.uid());
@@ -264,6 +265,10 @@ export class LocalBackend implements Backend {
   }
   async clearSave() {
     this.store.clearSave(this.uid());
+    this.touch();
+  }
+  async saveCharacters(list: Character[]) {
+    this.store.saveCharacters(this.uid(), list, Date.now());
     this.touch();
   }
   async resetProgress() {

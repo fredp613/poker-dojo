@@ -55,11 +55,23 @@ export function settleStage(stage: Stage, g: GameState) {
   stage.turn(live ? spot(g.toAct) : -1);
 }
 
+/** Close to the table, big cards reach up to the pot. Keep the text off them. */
+export const clearOfHand = (st: Stage, y: number) => (st.people ? Math.min(y, st.heroTop - 22) : y);
+
+/** Amounts sit below the chips, or above them where the cards on the table would cover the text. */
+export function placeBet(st: Stage, spot: number, el: HTMLElement) {
+  const at = st.layout.bet(spot);
+  const b = st.project(at);
+  const over = st.people && spot !== 0 && at.y < st.layout.board(2).y;
+  el.style.transform = `translate(${b.x}px, ${over ? b.y - 12 : clearOfHand(st, b.y + 15)}px) translate(-50%, ${over ? '-100%' : '0'})`;
+}
+
 /** Portrait plates sit on the ring. With people drawn, the name stands above the head. */
 export function placePlate(st: Stage, spot: number, el: HTMLElement, width: number) {
   const a = st.plate(spot);
   const edge = st.people ? 34 : 41;
   const x = Math.max(edge, Math.min(width - edge, a.x));
+  el.dataset.side = x < 58 ? 'left' : x > width - 58 ? 'right' : '';
   el.style.transform = `translate(${x}px, ${Math.max(st.people ? 58 : 30, a.y)}px) translate(-50%, ${st.people ? '-100%' : '-50%'})`;
 }
 

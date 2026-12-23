@@ -1,11 +1,24 @@
 import type { DeckStyle } from '../table/atlas';
-import type { DesignId, ViewId } from '../table/looks';
+import type { CardSize, DesignId, ViewId } from '../table/looks';
+import type { ThemeId } from '../ui/themes';
 
 export interface Settings {
   view: ViewId;
   design: DesignId;
   deck: DeckStyle;
   back: number;
+  theme: ThemeId;
+  /** Colours and marks that do not rely on telling red from green. */
+  colourSafe: boolean;
+  cardSize: CardSize;
+  /** Your cards stay face down until you lift them. */
+  peek: boolean;
+  /** The betting panel: everything, or just what you need. */
+  panel: 'full' | 'slim';
+  /** Players have feelings that change how they act and play. */
+  moods: boolean;
+  trash: boolean;
+  persona: string;
   pace: 'relaxed' | 'normal' | 'quick' | 'instant';
   sound: boolean;
   autoDeal: boolean;
@@ -25,7 +38,7 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
-  view: 'high', design: 'dojo', deck: 'big', back: 0, pace: 'normal', sound: true, autoDeal: false,
+  view: 'high', design: 'dojo', deck: 'big', back: 0, theme: 'casino', colourSafe: false, cardSize: 'm', peek: false, panel: 'full', moods: true, trash: true, persona: 'steady', pace: 'normal', sound: true, autoDeal: false,
   showWin: true, showPrice: true, showOuts: true, showFinish: true, readRanges: true, hints: true, suggest: true, coachTalk: true, revealFolded: false, revision: 3,
 };
 
