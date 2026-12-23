@@ -36,7 +36,7 @@ function tone(freq: number, ms: number, gain: number, at = 0) {
   o.stop(t + ms / 1000);
 }
 
-export function play(what: 'deal' | 'chips' | 'check' | 'fold' | 'win' | 'turn' | 'bust') {
+export function play(what: 'deal' | 'chips' | 'check' | 'fold' | 'win' | 'turn' | 'bust' | 'spin' | 'dice') {
   if (!on) return;
   try {
     ctx ??= new AudioContext();
@@ -50,5 +50,10 @@ export function play(what: 'deal' | 'chips' | 'check' | 'fold' | 'win' | 'turn' 
   if (what === 'chips') for (let i = 0; i < 4; i++) noise(24, 4200 + i * 500, 9, 0.35, i * 0.035);
   if (what === 'win') for (let i = 0; i < 9; i++) noise(24, 3800 + Math.random() * 1800, 9, 0.3, i * 0.045);
   if (what === 'turn') tone(660, 140, 0.05), tone(880, 180, 0.05, 0.08);
+  if (what === 'spin') {
+    noise(4200, 900, 1.4, 0.07);
+    for (let i = 0; i < 9; i++) noise(22, 2600 + Math.random() * 900, 6, 0.32, 3.5 + i * 0.11 + i * i * 0.012);
+  }
+  if (what === 'dice') for (let i = 0; i < 7; i++) noise(26, 900 + Math.random() * 900, 3, 0.4, 0.42 + i * 0.09 + Math.random() * 0.04);
   if (what === 'bust') tone(220, 320, 0.07);
 }

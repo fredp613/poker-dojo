@@ -6,6 +6,7 @@ src/core/      Rules and AI. Pure TypeScript: no DOM, no storage, no Date, seede
   eval.ts        Hand scoring. Higher always wins, even in lowball.
   variants.ts    The ten games as data.
   ai/            ranges (hand reading), solver (CFR+), bot (levels), analysis (odds, grading), draws
+  casino/        Blackjack, roulette, craps, baccarat: rules, odds, advice, questions, regulars
 src/db/        Drizzle schema, generated migrations, Store (every query)
 src/auth/      WebCrypto only: root key, invitations, password hashing, passkey checks
 src/table/     Show (moves things), the Three.js stage that draws them, views and designs (looks.ts), players (people.ts)
@@ -32,6 +33,10 @@ server/        Express, Passport, sessions
 **The table adapts to the device.** With people on screen it draws continuously, so it watches how late each frame arrives. A device that falls behind first loses shadows and some sharpness, then people move only when they act. Drawing never takes more than about half the time, so buttons stay quick.
 
 **Feelings are data, not magic.** `src/core/mind.ts` is pure and seeded. `Character` (personality, experience, record) lasts between games in the `characters` table; `Mind` (meters, mood) lives in the saved game. Bots receive only a `Tone` of three capped numbers, so a mood can never carry hidden cards. `outcome()` reads finished hands and nothing a player at the table could not have seen.
+
+**The house always wins, so the rating ignores money.** In the casino games, a rating follows `HouseMark`s: how good each bet and play was, and the dealer's questions. The numbers are worked out, not typed in: baccarat counts every deal, craps every roll, blackjack every card still unseen. `tests/unit/casino.test.ts` checks them against published figures. Every game goes through `src/core/casino/play.ts`, so the screen does not need to know its rules.
+
+**Casino advice never sees hidden cards.** `advice.ts` works from `visible(g)`, which leaves out the dealer's hole card and the order of the shoe. A test swaps the hole card and expects the same advice.
 
 **A theme is a set of colours.** `src/ui/themes.ts` fills the variables at the top of `styles.css`. What players do (`--raise`, `--call`, `--allin`) keeps the same colours in every theme and only changes in colour-blind mode.
 

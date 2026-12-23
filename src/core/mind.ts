@@ -282,6 +282,15 @@ export function readTone(t: Tone): string | null {
   return null;
 }
 
+/** The same, at a table where nobody folds or bluffs. */
+export function readHouseTone(t: Tone): string | null {
+  if (t.push > 0.05) return 'Chasing. Bets well above their usual.';
+  if (t.push > 0.018) return 'Betting bigger than usual.';
+  if (t.push < -0.012) return 'Playing it safe with small bets.';
+  if (t.noise > 0.012) return 'Slipping. More wrong plays than usual.';
+  return null;
+}
+
 // --- Personalities to choose from ----------------------------------------------------------------
 export interface Persona {
   id: string;

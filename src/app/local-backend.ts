@@ -6,7 +6,7 @@ import { checkSecret, hashSecret, randomBytes, randomId, type RootTrust, toB64u,
 import { type AdminKey, checkCode, type NewInvite, readInvite } from '../auth/invites';
 import { passwordProblem, usernameProblem } from '../auth/rules';
 import { verifyAssertion, verifyRegistration } from '../auth/webauthn';
-import type { Hand, Profile, Session, User } from '../db/schema';
+import type { Hand, HouseGame, Profile, Session, User } from '../db/schema';
 import { migrate, Store } from '../db/store';
 import { type Backend, type Me, UserError } from './backend';
 
@@ -242,7 +242,7 @@ export class LocalBackend implements Backend {
 
   async snapshot() {
     const id = this.uid();
-    return { profile: this.store.profile(id), sessions: this.store.sessions(id), save: this.store.save(id), characters: this.store.characters(id) };
+    return { profile: this.store.profile(id), sessions: this.store.sessions(id), save: this.store.save(id), characters: this.store.characters(id), houses: this.store.houseGames(id) };
   }
   async hands() {
     return this.store.hands(this.uid());
@@ -265,6 +265,10 @@ export class LocalBackend implements Backend {
   }
   async clearSave() {
     this.store.clearSave(this.uid());
+    this.touch();
+  }
+  async saveHouse(g: Omit<HouseGame, 'userId' | 'updatedAt'>) {
+    this.store.saveHouseGame({ ...g, userId: this.uid(), updatedAt: Date.now() });
     this.touch();
   }
   async saveCharacters(list: Character[]) {

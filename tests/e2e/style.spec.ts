@@ -12,7 +12,7 @@ test('every theme repaints the app, stays readable and is remembered', async ({ 
     await page.getByTestId('tab-settings').click();
     await page.getByTestId(`theme-${t}`).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', t);
-    for (const tab of ['settings', 'play', 'coaches']) {
+    for (const tab of ['settings', 'play', 'casino', 'coaches']) {
       await page.getByTestId(`tab-${tab}`).click();
       const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
       expect(r.violations.map((v) => `${t} ${tab}: ${v.id} ${v.nodes[0]!.target} ${v.nodes[0]!.failureSummary}`)).toEqual([]);

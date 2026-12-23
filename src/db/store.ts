@@ -112,6 +112,13 @@ export class Store {
   clearSave(userId: string) {
     this.db.delete(t.saves).where(eq(t.saves.userId, userId)).run();
   }
+  houseGames(userId: string) {
+    return this.db.select().from(t.houseGames).where(eq(t.houseGames.userId, userId)).all() as t.HouseGame[];
+  }
+  saveHouseGame(g: t.HouseGame) {
+    const { userId: _u, game: _g, ...set } = g;
+    this.db.insert(t.houseGames).values(g).onConflictDoUpdate({ target: [t.houseGames.userId, t.houseGames.game], set }).run();
+  }
   characters(userId: string) {
     return (this.db.select({ data: t.characters.data }).from(t.characters).where(eq(t.characters.userId, userId)).all() as { data: Character }[]).map((r) => r.data);
   }
@@ -125,6 +132,7 @@ export class Store {
     this.db.transaction((tx) => {
       tx.delete(t.hands).where(eq(t.hands.userId, userId)).run();
       tx.delete(t.sessions).where(eq(t.sessions.userId, userId)).run();
+      tx.delete(t.houseGames).where(eq(t.houseGames.userId, userId)).run();
       tx.delete(t.characters).where(eq(t.characters.userId, userId)).run();
       tx.delete(t.saves).where(eq(t.saves.userId, userId)).run();
       tx.update(t.profiles).set({ tournamentRating: START_RATING, cashRating: START_RATING, peakRating: START_RATING, tournamentGames: 0, cashGames: 0, coachId: 'mabel' }).where(and(eq(t.profiles.userId, userId))).run();

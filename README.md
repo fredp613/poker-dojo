@@ -1,13 +1,14 @@
 # Poker Dojo
 
-Practise ten poker games against AI opponents, on a 3D table, with coaches, live odds, graded decisions and an Elo-style rating. Play money only.
+Practise ten poker games and four casino games against AI opponents, on a 3D table, with coaches, live odds, graded decisions and an Elo-style rating. Play money only.
 
 **Play:** https://fredp613.github.io/poker-dojo/ (by invitation)
 
 ## What is in it
 
 - **Ten games:** No-Limit, Limit and Short Deck Hold'em, Pot-Limit Omaha, Five-Card Omaha, Omaha Hi-Lo, Seven-Card Stud, Razz, Five-Card Draw, 2-7 Triple Draw.
-- **Five camera views**, from overhead to face to face with animated cartoon players, and six table designs. Try them mid-game and set a default.
+- **A casino floor:** blackjack, roulette, craps and baccarat. Each has five tables with their own rules and stakes, four coaches, its own rating and regulars with betting systems of their own. The dealer asks what a croupier should know, and your answers count.
+- **Five camera views**, from overhead to face to face with animated cartoon players, and eleven table designs. Try them mid-game and set a default.
 - **Six themes:** Casino, 1920s, 1970s, High roller, Underground and Mafia, each with its own colours, headline font and table. A colour-blind mode works with all of them.
 - **Ten decks:** five classics (large index, English, four-colour, jumbo, vintage) and five with invented characters (outlaws, basketball, hockey, gridiron, football). Four card sizes.
 - **Cards face down, if you like:** hold them to lift and look, as at a real table.

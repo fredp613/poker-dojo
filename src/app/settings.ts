@@ -18,6 +18,8 @@ export interface Settings {
   /** Players have feelings that change how they act and play. */
   moods: boolean;
   trash: boolean;
+  /** Dealers ask what a croupier should know. */
+  questions: boolean;
   persona: string;
   pace: 'relaxed' | 'normal' | 'quick' | 'instant';
   sound: boolean;
@@ -38,7 +40,7 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
-  view: 'high', design: 'dojo', deck: 'big', back: 0, theme: 'casino', colourSafe: false, cardSize: 'm', peek: false, panel: 'full', moods: true, trash: true, persona: 'steady', pace: 'normal', sound: true, autoDeal: false,
+  view: 'high', design: 'dojo', deck: 'big', back: 0, theme: 'casino', colourSafe: false, cardSize: 'm', peek: false, panel: 'full', moods: true, trash: true, questions: true, persona: 'steady', pace: 'normal', sound: true, autoDeal: false,
   showWin: true, showPrice: true, showOuts: true, showFinish: true, readRanges: true, hints: true, suggest: true, coachTalk: true, revealFolded: false, revision: 3,
 };
 

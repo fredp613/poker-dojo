@@ -1,3 +1,5 @@
+import type { HouseId } from '../core/casino/types';
+import type { HouseRow } from './house';
 import { type Character, readCharacter } from '../core/mind';
 import type { Profile, Session } from '../db/schema';
 import type { Backend, Me } from './backend';
@@ -13,6 +15,7 @@ export class App {
   sessions: Session[] = [];
   save: SavedGame | null = null;
   characters = new Map<string, Character>();
+  houses = new Map<HouseId, HouseRow>();
   settings: Settings = withDefaults({});
   brain = new Brain();
 
@@ -25,6 +28,7 @@ export class App {
     this.sessions = s.sessions;
     this.save = readSave(s.save);
     this.settings = withDefaults(s.profile.settings);
+    this.houses = new Map((s.houses ?? []).map((x) => [x.game, x]));
     this.characters = new Map((s.characters ?? []).map(readCharacter).filter((c) => c !== null).map((c) => [c.id, c]));
     applyTheme(this.settings.theme, this.settings.colourSafe);
   }
