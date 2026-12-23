@@ -1,4 +1,4 @@
-import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { type Backend, type Me, UserError } from '../app/backend';
 import { unlockRoot } from '../auth/crypto';
 import { MIN_PASSWORD, passwordProblem, usernameProblem } from '../auth/rules';
@@ -24,18 +24,18 @@ function explain(e: unknown): string {
  * Safari only opens the passkey prompt straight after a tap, and hashing a password takes long
  * enough to lose that. When a prompt is refused or cancelled, offer a button that opens it at once.
  */
-async function withRetry<T>(form: HTMLFormElement, err: HTMLElement, label: string, ask: () => Promise<T>): Promise<T> {
+async function withRetry<T>(form: HTMLFormElement, err: HTMLElement, label: string, refused: string, ask: () => Promise<T>): Promise<T> {
   try {
     return await ask();
   } catch (e) {
     if ((e as Error)?.name !== 'NotAllowedError') throw e;
   }
-  say(err, 'Your device did not open the passkey step, or it was cancelled.');
+  say(err, refused);
   return new Promise((ok, no) => {
     const b = h('button', { class: 'btn primary', type: 'button', 'data-testid': 'passkey-retry', onclick: () => {
       say(err, '');
       ask().then((x) => (b.remove(), ok(x)), (e) => {
-        if ((e as Error)?.name === 'NotAllowedError') return say(err, explain(e));
+        if ((e as Error)?.name === 'NotAllowedError') return say(err, refused);
         b.remove();
         no(e);
       });
@@ -88,7 +88,7 @@ export function signInScreen(api: Backend, enter: (m: Me) => Promise<void>, go: 
     working(form, true, 'Checking');
     try {
       const optionsJSON = await api.login(String(f.get('username')).trim(), String(f.get('password')));
-      await enter(await api.loginPasskey(await withRetry(form, err, 'Use my passkey', () => startAuthentication({ optionsJSON }))));
+      await enter(await api.loginPasskey(await withRetry(form, err, 'Use my passkey', 'Your password is right. The passkey step was closed or did not open. Tap below to finish.', () => startAuthentication({ optionsJSON }))));
     } catch (x) {
       say(err, explain(x));
     } finally {
@@ -140,6 +140,8 @@ export function rootScreen(api: Backend, enter: (m: Me) => Promise<void>, go: (r
 export function redeemScreen(api: Backend, token: string, enter: (m: Me) => Promise<void>, go: (r: string) => void) {
   const err = problem();
   const status = h('p', null);
+  if (!browserSupportsWebAuthn()) return frame(h('h1', null, 'Open this in your browser'), h('p', null, 'This window cannot save passkeys, which you need to join. It is probably open inside another app. Copy the link and open it in Safari or Chrome.'),
+    h('button', { class: 'btn primary', onclick: () => void navigator.clipboard.writeText(location.href).then(() => toast('Link copied')) }, 'Copy link'));
   const useLink = (t: string) => (t.includes('/redeem/') ? t.split('/redeem/')[1]! : t).trim();
   const form = h('form', { class: 'form', novalidate: true, onsubmit: async (e: Event) => {
     e.preventDefault();
@@ -158,7 +160,7 @@ export function redeemScreen(api: Backend, token: string, enter: (m: Me) => Prom
     working(form, true, 'Checking your invitation');
     try {
       const optionsJSON = await api.redeem({ token: token || useLink(String(f.get('link'))), code: String(f.get('code')), username, password });
-      await enter(await api.redeemPasskey(await withRetry(form, err, 'Create my passkey', () => startRegistration({ optionsJSON }))));
+      await enter(await api.redeemPasskey(await withRetry(form, err, 'Create my passkey', 'Your password is fine, but your account is not created yet. The passkey step was closed or did not open. Tap below to finish.', () => startRegistration({ optionsJSON }))));
     } catch (x) {
       say(err, explain(x));
     } finally {

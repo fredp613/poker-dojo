@@ -13,7 +13,8 @@ self.addEventListener('fetch', (e) => {
     const hit = await cache.match(e.request);
     if (fixed && hit) return hit;
     try {
-      const r = await fetch(e.request);
+      // GitHub Pages lets browsers reuse a page for ten minutes; ask again so updates show at once.
+      const r = await fetch(e.request, fixed ? undefined : { cache: 'no-cache' });
       if (r.ok && r.type !== 'opaque') cache.put(e.request, r.clone());
       return r;
     } catch (err) {

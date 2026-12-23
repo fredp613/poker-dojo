@@ -35,10 +35,60 @@ export interface StoredKey {
   transports: string[];
 }
 
+/** Just enough CBOR to read an attestation object: integers, byte and text strings, arrays and maps. */
+function cbor(b: Uint8Array, at = 0): [value: unknown, next: number] {
+  const major = b[at]! >> 5;
+  let n = b[at++]! & 31;
+  if (n >= 24 && n <= 26) {
+    const size = 1 << (n - 24);
+    n = 0;
+    for (let i = 0; i < size; i++) n = n * 256 + b[at++]!;
+  } else if (n > 26) throw new Error('Unreadable passkey');
+  if (major === 0) return [n, at];
+  if (major === 1) return [-1 - n, at];
+  if (major === 2) return [b.slice(at, at + n), at + n];
+  if (major === 3) return [new TextDecoder().decode(b.slice(at, at + n)), at + n];
+  if (major === 4) {
+    const out: unknown[] = [];
+    for (let i = 0; i < n; i++) {
+      const [v, next] = cbor(b, at);
+      out.push(v);
+      at = next;
+    }
+    return [out, at];
+  }
+  if (major === 5) {
+    const out = new Map<unknown, unknown>();
+    for (let i = 0; i < n; i++) {
+      const [k, a1] = cbor(b, at);
+      const [v, a2] = cbor(b, a1);
+      out.set(k, v);
+      at = a2;
+    }
+    return [out, at];
+  }
+  throw new Error('Unreadable passkey');
+}
+
+/** DER header that turns a raw P-256 point into the SPKI form WebCrypto imports. */
+const P256_SPKI = [0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04];
+
+/**
+ * Reads the key from the attestation object, which every authenticator must send. The easier
+ * `publicKey` field is optional, and several password managers leave it out.
+ */
 export async function verifyRegistration(r: RegistrationResponseJSON, e: Expect): Promise<StoredKey> {
-  const { publicKey, authenticatorData, publicKeyAlgorithm: alg, clientDataJSON, transports } = r.response;
-  if (!publicKey || !authenticatorData || (alg !== ES256 && alg !== RS256)) throw new Error('This passkey type is not supported');
-  const counter = await checkCommon(clientDataJSON, fromB64u(authenticatorData), 'webauthn.create', e);
+  const { attestationObject, clientDataJSON, transports } = r.response;
+  const auth = (cbor(fromB64u(attestationObject))[0] as Map<string, Uint8Array>).get('authData');
+  if (!auth) throw new Error('Unreadable passkey');
+  const counter = await checkCommon(clientDataJSON, auth, 'webauthn.create', e);
+  if (!(auth[32]! & 0x40)) throw new Error('The passkey did not include a key');
+  const idLength = (auth[53]! << 8) | auth[54]!;
+  const cose = cbor(auth, 55 + idLength)[0] as Map<number, unknown>;
+  const alg = cose.get(3);
+  let publicKey = r.response.publicKey;
+  if (alg === ES256) publicKey = toB64u(new Uint8Array([...P256_SPKI, ...(cose.get(-2) as Uint8Array), ...(cose.get(-3) as Uint8Array)]));
+  if (!publicKey || (alg !== ES256 && alg !== RS256)) throw new Error('This passkey type is not supported. Try saving it with another password app.');
   await importKey(publicKey, alg);
   return { id: r.id, publicKey, alg, counter, transports: transports ?? [] };
 }

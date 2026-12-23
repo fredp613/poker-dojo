@@ -47,7 +47,7 @@ test('root invites a friend, who joins on another device with a password and pas
     await p.getByRole('button', { name: 'Sign in with passkey' }).click();
   };
   await signIn('wrong password here');
-  await expect(p.getByRole('alert')).toContainText('wrong');
+  await expect(p.getByRole('alert')).toContainText('password is wrong');
   await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
   await signIn(PASS);
   await expect(p.getByRole('alert')).toBeVisible({ timeout: 60_000 });
@@ -61,6 +61,45 @@ test('root invites a friend, who joins on another device with a password and pas
   await p.getByTestId('signout').click();
   await p.goto(link);
   await expect(p.getByRole('alert')).toContainText('already been used');
+  await device.close();
+});
+
+test('a password manager that leaves out the optional passkey fields still works', async ({ page, browser, baseURL }) => {
+  await asRoot(page);
+  await page.getByTestId('tab-invites').click();
+  await page.getByTestId('make-invite').click();
+  const link = await page.getByTestId('invite-link').inputValue();
+  const code = await page.getByTestId('invite-code').innerText();
+  const device = await browser.newContext({ baseURL });
+  const p = await device.newPage();
+  await localCdn(p);
+  const { cdp, authenticatorId } = await addAuthenticator(p);
+  await p.addInitScript(() => {
+    for (const k of ['getPublicKey', 'getPublicKeyAlgorithm', 'getAuthenticatorData', 'getTransports']) delete (AuthenticatorAttestationResponse.prototype as unknown as Record<string, unknown>)[k];
+  });
+  // Signing in before joining says so, instead of blaming the password.
+  await p.goto('./#/signin');
+  await p.getByLabel('Username').fill('sam');
+  await p.getByLabel('Password').fill('abcdef-ghijkl-mnopqr');
+  await p.getByRole('button', { name: 'Sign in with passkey' }).click();
+  await expect(p.getByRole('alert')).toContainText('no account called "sam"');
+
+  await p.goto(link);
+  await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
+  await p.getByLabel('Invitation code').fill(code);
+  await p.getByLabel('Choose a username').fill('sam');
+  await p.getByLabel('Choose a password').fill('abcdef-ghijkl-mnopqr');
+  await p.getByRole('button', { name: 'Create account and passkey' }).click();
+  await expect(p.getByRole('alert')).toContainText('not created yet', { timeout: 60_000 });
+  await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true });
+  await p.getByTestId('passkey-retry').click();
+  await expect(p.getByRole('heading', { name: 'Pick a game' })).toBeVisible();
+  await p.getByTestId('tab-settings').click();
+  await p.getByTestId('signout').click();
+  await p.getByLabel('Username').fill('sam');
+  await p.getByLabel('Password').fill('abcdef-ghijkl-mnopqr');
+  await p.getByRole('button', { name: 'Sign in with passkey' }).click();
+  await expect(p.getByRole('heading', { name: 'Pick a game' })).toBeVisible();
   await device.close();
 });
 

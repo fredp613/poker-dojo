@@ -112,9 +112,9 @@ export class LocalBackend implements Backend {
 
   async login(username: string, password: string) {
     const u = this.store.userByName(username);
-    // Hash even when the name is unknown, so timing says nothing about who has an account.
-    const ok = await checkSecret(password, u?.passwordHash ?? toB64u(new Uint8Array(32)), u?.passwordSalt ?? toB64u(new Uint8Array(16)));
-    if (!u?.passwordHash || !ok) throw new UserError('Username or password is wrong. Accounts live on the device they were made on; to use one here, restore a backup.');
+    // The database belongs to whoever holds this device, so being specific gives nothing away.
+    if (!u?.passwordHash) throw new UserError(`There is no account called "${username}" in this browser yet. Tap "I have an invitation" to create it. If you made it on another device, restore a backup.`);
+    if (!(await checkSecret(password, u.passwordHash, u.passwordSalt!))) throw new UserError('That password is wrong. Tap Show to check it.');
     if (u.inviteId && (await this.revoked()).includes(u.inviteId)) throw new UserError('Access for this account was cancelled.');
     const challenge = toB64u(randomBytes(32));
     this.pending = { kind: 'login', user: u, challenge };
