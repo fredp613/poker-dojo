@@ -14,10 +14,10 @@ Heads-up cash, 100 big blinds deep. Every deal is played twice with seats swappe
 | Seven-Card Stud | 5 v 3 | 700 | 43 ± 5 | Yes |
 | Razz | 5 v 3 | 700 | 17 ± 3 | Yes |
 | 2-7 Triple Draw | 5 v 3 | 1,200 | 27 ± 8 | Yes |
-| Five-Card Draw | 5 v 3 | 1,500 8 ± 7 | 8 ± 7 | Not yet |
+| Five-Card Draw | 5 v 3 | 1,500 | 8 ± 7 | Not yet |
 | Pot-Limit Omaha | 5 v 3 | 250 | 41 ± 33 | Not yet |
 | Five-Card Omaha | 5 v 3 | 300 | 15 ± 29 | Not yet |
-| Omaha Hi-Lo | 5 v 3 | - | - | Not measured |
+| Omaha Hi-Lo | 5 v 3 | 300 | 74 ± 28 | Yes |
 
 The gap between levels 3 and 4 is the smallest. The Omaha games need several thousand deals to settle, because pots are large and each decision takes longer to work out.
 
