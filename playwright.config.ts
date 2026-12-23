@@ -6,7 +6,8 @@ export default defineConfig({
   testDir: 'tests/e2e', timeout: 120_000, expect: { timeout: 20_000 }, workers: 1, retries: process.env.CI ? 1 : 0, reporter: [['list'], ['html', { open: 'never' }]],
   use: { trace: 'retain-on-failure', screenshot: 'only-on-failure', launchOptions: launch },
   projects: [
-    { name: 'phone', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium', baseURL: 'http://localhost:4173/poker-dojo/' }, testIgnore: /server/ },
+    { name: 'phone', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium', baseURL: 'http://localhost:4173/poker-dojo/' }, testIgnore: /(server|sanity)\.spec/ },
+    { name: 'sanity', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium', baseURL: 'http://localhost:4173/poker-dojo/' }, testMatch: /sanity\.spec/ },
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: 'http://localhost:4173/poker-dojo/' }, testMatch: /(game|look)\.spec/ },
     { name: 'server', use: { viewport: { width: 1280, height: 800 }, baseURL: 'http://localhost:3100/' }, testMatch: /server\.spec/ },
   ],

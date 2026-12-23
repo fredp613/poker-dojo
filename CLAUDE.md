@@ -4,7 +4,9 @@ Poker practice app. Read `README.md` for features and `docs/architecture.md` for
 
 ## Commands
 
-- `npm run typecheck`, `npm test`, `npm run test:e2e`. Run all three before pushing; `main` deploys itself.
+- `npm run typecheck`, `npm test`, `npm run test:e2e`. The full suite also runs on GitHub for `main` and pull requests into it.
+- `npm run test:sanity` is the short pre-deploy check. Keep it under a minute.
+- `main` does not deploy. Publish with `git push origin main:production`, only when asked and only from a commit that is green on `main`.
 - `npx vitest run tests/unit/engine.test.ts` for one file.
 - Install with `npm install --legacy-peer-deps` (drizzle-orm lists optional peers that conflict).
 

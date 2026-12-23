@@ -10,14 +10,15 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "npm run build:e2e && playwright test",
+    "test:e2e": "npm run build:e2e && playwright test --project=phone --project=desktop --project=server",
     "test:all": "npm run typecheck && npm test && npm run test:e2e && npm run build",
     "calibrate": "tsx scripts/calibrate.ts",
     "art": "tsx scripts/build-art.ts",
     "db:generate": "drizzle-kit generate && tsx scripts/embed-migrations.ts",
     "root:new": "tsx scripts/root-keygen.ts",
     "root:rotate": "tsx scripts/root-keygen.ts --rotate",
-    "build:e2e": "E2E=1 vite build --outDir dist-e2e"
+    "build:e2e": "E2E=1 vite build --outDir dist-e2e",
+    "test:sanity": "npm run build:e2e && vitest run tests/unit/engine.test.ts tests/unit/auth.test.ts && playwright test --project=sanity --reporter=list"
   },
   "license": "MIT",
   "dependencies": {

@@ -29,11 +29,21 @@ npm run build && npm start   # Express version at http://localhost:3000
 | --- | --- |
 | `npm test` | Unit, property and API tests |
 | `npm run test:e2e` | Browser tests (needs `npx playwright install chromium` once) |
+| `npm run test:sanity` | The short check that runs before each deploy |
 | `npm run test:all` | Types, all tests, production build |
 | `npm run calibrate` | Plays the bot levels against each other |
 | `npm run db:generate` | New migration after editing `src/db/schema.ts` |
 | `npm run art` | Re-render cards and portraits |
 | `npm run root:rotate` | Replace the root key. Cancels every unused invitation |
+
+## Branches and deploys
+
+| Branch | On every push | Publishes? |
+| --- | --- | --- |
+| `main` | Full test suite (pull requests into `main` run it too) | No |
+| `production` | Sanity check, under a minute | Yes, to GitHub Pages |
+
+Work goes to `main`. When its tests are green, publish it with `git push origin main:production`.
 
 ## One codebase, two homes
 
