@@ -1,3 +1,4 @@
+import { isHouse } from '../src/core/casino/types';
 import { type Character, readCharacter } from '../src/core/mind';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -262,7 +263,7 @@ export function createApp(cfg: Config) {
 
   api.use(need());
   const uid = (req: Request) => req.user!.id;
-  api.get('/snapshot', (req, res) => void res.json({ profile: store.profile(uid(req)), sessions: store.sessions(uid(req)), save: store.save(uid(req)), characters: store.characters(uid(req)) }));
+  api.get('/snapshot', (req, res) => void res.json({ profile: store.profile(uid(req)), sessions: store.sessions(uid(req)), save: store.save(uid(req)), characters: store.characters(uid(req)), houses: store.houseGames(uid(req)) }));
   api.get('/hands', (req, res) => void res.json(store.hands(uid(req))));
   api.patch('/profile', (req, res) => {
     const allowed = ['tournamentRating', 'tournamentGames', 'cashRating', 'cashGames', 'peakRating', 'coachId', 'settings'] as const;
@@ -284,6 +285,14 @@ export function createApp(cfg: Config) {
   });
   api.delete('/save', (req, res) => {
     store.clearSave(uid(req));
+    res.json({});
+  });
+  api.put('/house/:game', (req, res) => {
+    const game = String(req.params.game);
+    const { rating, games, peak, coachId, save } = req.body ?? {};
+    const whole = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < 1e6;
+    if (!isHouse(game) || ![rating, games, peak].every(whole)) throw new HttpError(400, 'Bad request.');
+    store.saveHouseGame({ userId: uid(req), game, rating, games, peak, coachId: typeof coachId === 'string' ? coachId.slice(0, 20) : null, save: save ?? null, updatedAt: Date.now() });
     res.json({});
   });
   api.put('/characters', (req, res) => {

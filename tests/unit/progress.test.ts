@@ -227,7 +227,13 @@ describe('storage, on both SQLite engines', async () => {
       s.saveCharacters('u', [you, { ...you, id: 'dot' }], 1);
       s.saveCharacters('u', [{ ...you, xp: 12.5 }], 2);
       expect(s.characters('u').map((c) => [c.id, c.xp]).sort()).toEqual([['dot', 0], ['you', 12.5]]);
+      const row = { userId: 'u', game: 'craps' as const, rating: 1000, games: 0, peak: 1000, coachId: null, save: { v: 1 }, updatedAt: 1 };
+      s.saveHouseGame(row);
+      s.saveHouseGame({ ...row, rating: 1040, peak: 1040, save: null, updatedAt: 2 });
+      s.saveHouseGame({ ...row, game: 'roulette' });
+      expect(s.houseGames('u').map((x) => [x.game, x.rating, x.save]).sort()).toEqual([['craps', 1040, null], ['roulette', 1000, { v: 1 }]]);
       s.resetProgress('u');
+      expect(s.houseGames('u')).toEqual([]);
       expect(s.characters('u')).toEqual([]);
       expect([s.hands('u').length, s.save('u'), s.profile('u').cashRating]).toEqual([0, null, 1000]);
       expect(s.userByName('Fred')).toBeDefined();

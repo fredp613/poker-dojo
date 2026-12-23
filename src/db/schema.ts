@@ -54,7 +54,7 @@ export const sessions = sqliteTable('sessions', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   variant: text('variant').notNull(),
-  mode: text('mode', { enum: ['tournament', 'cash'] }).notNull(),
+  mode: text('mode', { enum: ['tournament', 'cash', 'house'] }).notNull(),
   level: integer('level').notNull(),
   players: integer('players').notNull(),
   startedAt: integer('started_at').notNull(),
@@ -102,6 +102,18 @@ export const characters = sqliteTable('characters', {
   updatedAt: integer('updated_at').notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.id] })]);
 
+/** Blackjack, roulette, craps and baccarat: each keeps its own rating, coach and game in progress. */
+export const houseGames = sqliteTable('house_games', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  game: text('game', { enum: ['blackjack', 'roulette', 'craps', 'baccarat'] }).notNull(),
+  rating: integer('rating').notNull(),
+  games: integer('games').notNull(),
+  peak: integer('peak').notNull(),
+  coachId: text('coach_id'),
+  save: text('save', { mode: 'json' }).$type<unknown>(),
+  updatedAt: integer('updated_at').notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.game] })]);
+
 export interface DecisionRecord {
   /** Which action of the hand this was. Missing on hands played before replays existed. */
   n?: number;
@@ -134,4 +146,5 @@ export type Passkey = typeof passkeys.$inferSelect;
 export type Invite = typeof invites.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
+export type HouseGame = typeof houseGames.$inferSelect;
 export type Hand = typeof hands.$inferSelect;

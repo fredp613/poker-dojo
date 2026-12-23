@@ -11,6 +11,10 @@ import { redeemScreen, rootScreen, signInScreen, upgradeScreen } from './ui/gate
 import { forgetKey, invitesScreen } from './ui/invites';
 import { lobbyScreen } from './ui/lobby';
 import { gameReviewScreen, HandPlayer } from './ui/game-review';
+import { houseRow, readHouseSave } from './app/house';
+import { isHouse } from './core/casino/types';
+import { casinoScreen } from './ui/casino';
+import { HouseScreen } from './ui/house-screen';
 import { progressBar } from './ui/progress';
 import { settingsScreen } from './ui/settings';
 import { statsScreen } from './ui/stats';
@@ -33,7 +37,7 @@ async function enter(me: Me) {
   go('play');
 }
 
-const TABS: [string, string, keyof typeof ICONS][] = [['play', 'Play', 'play'], ['coaches', 'Coaches', 'coach'], ['stats', 'Stats', 'stats'], ['settings', 'Settings', 'settings']];
+const TABS: [string, string, keyof typeof ICONS][] = [['play', 'Poker', 'play'], ['casino', 'Casino', 'casino'], ['coaches', 'Coaches', 'coach'], ['stats', 'Stats', 'stats'], ['settings', 'Settings', 'settings']];
 
 function shell(active: string, screen: HTMLElement) {
   const tabs = canInvite(app!.me) ? [...TABS, ['invites', 'Invite', 'invite'] as const] : TABS;
@@ -74,8 +78,18 @@ function route_() {
       void p.start();
       return;
     }
+    case 'casino': {
+      const [g = ''] = rest;
+      const save = isHouse(g) ? readHouseSave(houseRow(app, g).save) : null;
+      if (!save) return shell(name, casinoScreen(app));
+      const t = new HouseScreen(app, save);
+      table = t;
+      root.replaceChildren(t.el);
+      void t.start();
+      return;
+    }
     case 'coaches':
-      return shell(name, coachesScreen(app));
+      return shell(name, coachesScreen(app, rest[0]));
     case 'stats':
       return shell(name, statsScreen(app));
     case 'settings':

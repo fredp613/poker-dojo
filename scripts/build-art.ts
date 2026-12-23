@@ -13,6 +13,7 @@ import { chromium } from '@playwright/test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ATLAS } from '../src/table/atlas';
+import { DEALERS, HOUSE_COACHES } from '../src/core/casino/coaches';
 import { COACHES } from '../src/core/coaches';
 import { DECKS } from '../src/table/atlas';
 import { PIP, themedBack, themedFace } from './themed-decks';
@@ -107,6 +108,9 @@ const TONES = ['f6c650', '8cc7f0', 'f0937a', '7fc8a9', 'c9b3ea', 'f3a9c0', 'b9d4
 const LOOKS: Record<string, [hair: number, beard?: boolean, glasses?: boolean]> = {
   mabel: [48, false, true], teo: [18, true], june: [41], anders: [32, true, true], priyanka: [23], cass: [37], ibrahim: [60, true], vesna: [57, false, true],
   dot: [30], remy: [33], sunny: [47], walt: [25, false, true], noor: [10], gus: [44, true], ines: [2], kofi: [22], bea: [59], lars: [42], you: [5],
+  hal: [15, true], odile: [61], desmond: [26, false, true], lin: [13], fleur: [45], gil: [34, true], irina: [39, false, true], ambrose: [62, true, true],
+  tuck: [55, true], bibi: [28], noah: [19, false, true], queenie: [46], pearl: [11, false, true], bruno: [21, true], sylvie: [8], maxim: [50],
+  ada: [36], milo: [27, false, true], rosa: [42], quincy: [58, true],
 };
 Object.entries(LOOKS).forEach(([id, [hair, beard, glasses]], i) => {
   const a = createAvatar(notionists, {
@@ -115,7 +119,7 @@ Object.entries(LOOKS).forEach(([id, [hair, beard, glasses]], i) => {
   });
   writeFileSync(`public/art/faces/${id}.svg`, a.toString());
 });
-for (const p of [...COACHES, ...OPPONENTS]) if (!LOOKS[p.id]) throw new Error(`No portrait for ${p.id}`);
+for (const p of [...COACHES, ...OPPONENTS, ...HOUSE_COACHES, ...Object.values(DEALERS)]) if (!LOOKS[p.id]) throw new Error(`No portrait for ${p.id}`);
 
 // App icon: one chip.
 const spots = Array.from({ length: 8 }, (_, i) => `<rect x="236" y="26" width="40" height="66" rx="4" fill="#fbf7ee" transform="rotate(${i * 45} 256 256)"/>`).join('');

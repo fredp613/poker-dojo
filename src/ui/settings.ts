@@ -62,6 +62,7 @@ export function settingsForm(app: App, inGame = false): HTMLElement {
       choice('Card backs', [{ value: 0, label: 'Plum or themed' }, { value: 1, label: 'Red' }, { value: 2, label: 'Teal' }], S.back, (v) => app.set('back', v))),
     h('section', null, h('h3', null, 'Players'),
       t('moods', 'Players have moods', 'They get tired, angry, nervous or happy as the game goes, and it changes how they act and play. Tap a player to see.'),
+      t('questions', 'Dealer’s questions', 'In the casino games, the dealer asks about payouts and odds now and then. Your answers count towards your rating.'),
       t('trash', 'Table talk', 'Jokes and needling. Needs moods.'),
       inGame ? null : personality(app)),
     h('section', null, h('h3', null, 'Live help'),

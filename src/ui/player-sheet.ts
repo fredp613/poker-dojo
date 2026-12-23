@@ -1,8 +1,7 @@
 import type { App } from '../app/app';
 import { characterOf } from '../app/minds';
 import { opponentById } from '../app/opponents';
-import type { SavedGame } from '../app/session';
-import { type Character, METER_INFO, METERS, type Mind, type Mood, moodOf, personaById, readTone, type Remark, remark, standing, toneOf, type Traits } from '../core/mind';
+import { type Character, METER_INFO, METERS, type Mind, type Mood, moodOf, personaById, readHouseTone, readTone, type Remark, remark, standing, toneOf, type Traits } from '../core/mind';
 import type { Cue } from '../core/talk';
 import { face, h, sheet, toast } from './dom';
 
@@ -58,9 +57,16 @@ export interface PlayerSheetHooks {
   /** Something you said, and how it went down. */
   said(seat: number, cue: Cue): void;
   changed(): void;
+  /** What this player is known for at a casino table. */
+  extra?: HTMLElement;
+}
+/** The little the card needs to know about a table. */
+export interface AnyTable {
+  g: { seats: { name: string; avatar: string; out: boolean }[]; hero: number; handNo: number };
+  spoken?: Record<number, number>;
 }
 
-export function playerSheet(app: App, s: SavedGame, seat: number, minds: Mind[], hooks: PlayerSheetHooks) {
+export function playerSheet(app: App, s: AnyTable, seat: number, minds: Mind[], hooks: PlayerSheetHooks) {
   const p = s.g.seats[seat]!;
   const me = seat === s.g.hero;
   const m = minds[seat]!;
@@ -71,7 +77,7 @@ export function playerSheet(app: App, s: SavedGame, seat: number, minds: Mind[],
   const body = h('div', { class: 'player-sheet', 'data-testid': 'player-sheet' });
   const paintNow = () => {
     const i = MOOD_INFO[m.mood];
-    const effect = me ? null : readTone(toneOf(m));
+    const effect = me ? null : (hooks.extra ? readHouseTone : readTone)(toneOf(m));
     now.replaceChildren(h('p', { class: 'mood-line' }, h('span', { class: 'mood big', 'aria-hidden': 'true' }, i.mark), h('strong', { 'data-testid': 'mood' }, i.name)), h('p', null, me ? moodForYou(m.mood) : effect ?? `${i.says} Playing their usual game.`));
   };
   const paint = () => {
@@ -87,7 +93,7 @@ export function playerSheet(app: App, s: SavedGame, seat: number, minds: Mind[],
     } }, label);
     body.replaceChildren(h('div', { class: 'player-parts' },
       h('div', { class: 'person' }, face(p.avatar, '', 'face big'), h('div', null, h('strong', null, me ? p.name : `${p.name}. ${o?.tag ?? ''}`), h('p', { class: 'quote' }, me ? `${persona.name}. ${persona.blurb}` : (o?.bio ?? '')))),
-      record(c), now,
+      record(c), now, hooks.extra ?? null,
       me ? [h('p', { class: 'fine' }, 'These follow the game by themselves. Move one to act a part: a calm, confident front unsettles the others, and looking rattled encourages them.'), sliders(m, () => {
         m.mood = moodOf(m, c.traits);
         paintNow();

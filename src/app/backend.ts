@@ -1,7 +1,7 @@
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from '@simplewebauthn/browser';
 import type { AdminKey, InviteRole, NewInvite } from '../auth/invites';
 import type { Character } from '../core/mind';
-import type { Hand, Invite, Profile, Session } from '../db/schema';
+import type { Hand, HouseGame, Invite, Profile, Session } from '../db/schema';
 
 export interface Me {
   id: string;
@@ -16,6 +16,7 @@ export interface Snapshot {
   sessions: Session[];
   save: unknown;
   characters: Character[];
+  houses: HouseGame[];
 }
 
 /** Errors whose message is safe and useful to show the player. */
@@ -54,6 +55,7 @@ export interface Backend {
   addHand(h: Omit<Hand, 'userId'>): Promise<void>;
   putSave(state: unknown): Promise<void>;
   clearSave(): Promise<void>;
+  saveHouse(g: Omit<HouseGame, 'userId' | 'updatedAt'>): Promise<void>;
   saveCharacters(list: Character[]): Promise<void>;
   resetProgress(): Promise<void>;
 

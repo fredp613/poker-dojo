@@ -46,3 +46,13 @@ export function rateCash(rating: number, games: number, netBb: number, hands: nu
 export function gameScore(accuracy: number, result: number): number {
   return Math.round(0.75 * accuracy + 25 * Math.min(1, Math.max(0, result)));
 }
+
+/**
+ * House games. Results are mostly luck and the odds always favour the house, so the rating follows
+ * how well you decided and answered, against what the level expects.
+ */
+export function rateHouse(rating: number, games: number, level: number, accuracy: number, decisions: number, assist = 0): RatingChange {
+  if (!decisions) return { before: rating, after: rating, delta: 0 };
+  const score = Math.min(1, Math.max(0, (accuracy - 55) / 40));
+  return apply(rating, games, 1.4 * (score - expectedScore(rating, level)) * Math.min(1, decisions / 20), assist);
+}

@@ -1,6 +1,6 @@
 # Poker Dojo
 
-Poker practice app. Read `README.md` for features and `docs/architecture.md` for structure.
+Practice app for poker and four casino games. Read `README.md` for features and `docs/architecture.md` for structure.
 
 ## Commands
 
@@ -16,6 +16,8 @@ Poker practice app. Read `README.md` for features and `docs/architecture.md` for
 - AI, odds and hints only ever see `viewFor(state, seat)`. Never pass them a raw `GameState`.
 - `GameState` is saved as JSON. If its shape changes, bump `v` and handle old saves in `readSave`.
 - All SQL goes in `src/db/store.ts` and must work on both drivers. After editing `schema.ts`, run `npm run db:generate` and commit `drizzle/` and `src/db/migrations.ts`. Never edit a released migration.
+- Casino games live in `src/core/casino`. A new one implements the functions `play.ts` calls and gets a level list, coaches, regulars, questions and a board in `src/ui/house-boards.ts`. Advice may use `visible(g)`, never `g.dealer[1]` or `g.shoe`.
+- Casino ratings follow decisions and answers, never winnings.
 - Scores from `eval.ts` are "higher wins" for every game, including low ones.
 - Changing `src/core/ai`? Run `npm run calibrate` and update `docs/calibration.md`. Level order must hold.
 - Moods reach the bots only as a `Tone` from `toneOf()`. After changing `src/core/mind.ts`, check level order with `npm run calibrate -- nlhe 1500 moods`.

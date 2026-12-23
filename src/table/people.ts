@@ -23,6 +23,10 @@ const LOOKS: Record<string, Look> = {
   ines: { skin: '#d9a273', hair: '#38231b', style: 'bob', shirt: '#2f9f91', trim: '#fbf7ee' },
   kofi: { skin: '#6f452e', hair: '#17110f', style: 'curly', shirt: '#f08a4b', trim: '#2b1e3f' },
   bea: { skin: '#f1c8a8', hair: '#2b1e3f', style: 'buns', shirt: '#f3a9c0', trim: '#7b3f61' },
+  ada: { skin: '#8a5a3c', hair: '#1c1512', style: 'bob', shirt: '#22202a', trim: '#f6c650' },
+  milo: { skin: '#edc09c', hair: '#4a2f1e', style: 'quiff', shirt: '#22202a', trim: '#c8323a', glasses: true },
+  rosa: { skin: '#d39a6d', hair: '#5a1f1a', style: 'tail', shirt: '#22202a', trim: '#7fd0ae' },
+  quincy: { skin: '#5f3b28', hair: '#d9d5cd', style: 'sides', shirt: '#22202a', trim: '#fbf7ee', beard: true },
   lars: { skin: '#f5d3bd', hair: '#e6c56b', style: 'spiky', shirt: '#46607c', trim: '#c9d8e4' },
 };
 
