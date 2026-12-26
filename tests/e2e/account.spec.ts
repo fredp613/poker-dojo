@@ -4,7 +4,9 @@ import { finishHand, quick, startGame } from './play';
 
 const PASS = 'password'; // the weakest one allowed
 
-test('root invites a friend, who joins on another device with a password and passkey', async ({ page, browser, baseURL }) => {
+test('root invites a friend, who joins on another device with a password and passkey', async ({ page, browser, baseURL, browserName }) => {
+  // The virtual authenticator is driven over CDP, which only Chromium speaks.
+  test.skip(browserName !== 'chromium', 'the software passkey needs CDP');
   await asRoot(page);
   await page.getByTestId('tab-invites').click();
   await page.getByLabel('Who is it for?').fill('Sam');
@@ -65,7 +67,9 @@ test('root invites a friend, who joins on another device with a password and pas
   await device.close();
 });
 
-test('a player becomes an admin, invites someone, and that person joins', async ({ page, browser, baseURL }) => {
+test('a player becomes an admin, invites someone, and that person joins', async ({ page, browser, baseURL, browserName }) => {
+  // The virtual authenticator is driven over CDP, which only Chromium speaks.
+  test.skip(browserName !== 'chromium', 'the software passkey needs CDP');
   const make = async (p: Page, who: string, admin = false) => {
     await p.getByTestId('tab-play').click();
     await p.getByTestId('tab-invites').click();
@@ -117,7 +121,9 @@ test('a player becomes an admin, invites someone, and that person joins', async 
   for (const p of [pat, lee, kim]) await p.context().close();
 });
 
-test('a password manager that leaves out the optional passkey fields still works', async ({ page, browser, baseURL }) => {
+test('a password manager that leaves out the optional passkey fields still works', async ({ page, browser, baseURL, browserName }) => {
+  // The virtual authenticator is driven over CDP, which only Chromium speaks.
+  test.skip(browserName !== 'chromium', 'the software passkey needs CDP');
   await asRoot(page);
   await page.getByTestId('tab-invites').click();
   await page.getByTestId('make-invite').click();
@@ -162,9 +168,15 @@ test('a reload right after signing in keeps the account', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Pick a game' })).toBeVisible();
 });
 
-test('bad links and bad keys get clear answers', async ({ page }) => {
+test('a bad invitation link says so', async ({ page }) => {
   await page.goto('./#/redeem/not.real');
+  // The join screen asks for a passkey browser before it looks at the link, and Playwright's Linux
+  // WebKit ships no WebAuthn, so there it shows "Open this in your browser" instead. Real Safari has it.
+  test.skip(!(await page.evaluate(() => typeof window.PublicKeyCredential === 'function')), 'this build has no WebAuthn');
   await expect(page.getByRole('alert')).toHaveText('This invitation link is not valid. Ask for a new one.');
+});
+
+test('bad keys get clear answers', async ({ page }) => {
   await page.goto('./#/root');
   await page.getByLabel('Break-glass key').fill('ABCDE-FGHJK');
   await page.getByRole('button', { name: 'Sign in as root' }).click();
