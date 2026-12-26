@@ -7,6 +7,7 @@ Practise ten poker games and four casino games against AI opponents, on a 3D tab
 ## What is in it
 
 - **Ten games:** No-Limit, Limit and Short Deck Hold'em, Pot-Limit Omaha, Five-Card Omaha, Omaha Hi-Lo, Seven-Card Stud, Razz, Five-Card Draw, 2-7 Triple Draw.
+- **Your real table:** play with real cards and people, two to nine of you. Set names, chips and blinds, tap each player to enter their fold, call or bet, and enter the cards as they come. The odds, the coach, side pots, hand reviews and your rating all work as in a practice game. Hold'em, Omaha, Omaha Hi-Lo, five-card Omaha, short deck and limit.
 - **A casino floor:** blackjack, roulette, craps and baccarat. Each has five tables with their own rules and stakes, four coaches, its own rating and regulars with betting systems of their own. The dealer asks what a croupier should know, and your answers count.
 - **Five camera views**, from overhead to face to face with animated cartoon players, and eleven table designs. Try them mid-game and set a default.
 - **Six themes:** Casino, 1920s, 1970s, High roller, Underground and Mafia, each with its own colours, headline font and table. A colour-blind mode works with all of them.

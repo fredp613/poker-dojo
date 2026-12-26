@@ -30,11 +30,12 @@ export function growAll(app: App, s: SavedGame, accuracy: number): number {
   const before = characterOf(app, 'you').xp;
   const alive = g.seats.filter((x) => !x.out).length;
   for (const x of g.seats) {
+    if (g.manual && x.id !== g.hero) continue; // their portrait is only borrowed
     const place = x.place || (x.id === g.hero ? alive : 1);
     const result = g.mode === 'tournament' ? 1 - (place - 1) / (g.seats.length - 1) : x.stack > x.bought ? 1 : 0;
     const won = g.mode === 'tournament' ? place === 1 : x.stack > x.bought;
     app.characters.set(x.avatar, grow(characterOf(app, x.avatar), { hands: s.meta.hands, result: Math.max(0, Math.min(1, result)), won, accuracy: x.id === g.hero ? accuracy : undefined }));
   }
-  void keepCharacters(app, g.seats.map((x) => x.avatar)).catch(() => {});
+  void keepCharacters(app, g.manual ? ['you'] : g.seats.map((x) => x.avatar)).catch(() => {});
   return Math.round(characterOf(app, 'you').xp - before);
 }

@@ -24,7 +24,7 @@ import { settingsForm } from './settings';
 import { play, setSound } from './sound';
 import { createStage, type Look } from './stage';
 import { lookSheet, roomStyle } from './look';
-import { badge, badgeText, clearOfHand, facing, placeBet, placePlate, settleStage, signalOf } from './signals';
+import { badge, badgeText, clearOfHand, facing, placeBet, placePlate, settleStage, spreadPlates, signalOf } from './signals';
 import type { Signal } from '../table/looks';
 import { beginReplay } from '../core/replay';
 import { endingScreen } from './ending';
@@ -44,44 +44,44 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 export class TableScreen {
   readonly el: HTMLElement;
-  private felt = h('div', { class: 'felt' });
-  private over = h('div', { class: 'overlay' });
-  private potEl = h('div', { class: 'pot-label', 'data-testid': 'pot' });
-  private title = h('strong');
-  private sub = h('span', { 'data-testid': 'level' });
-  private dock = h('section', { class: 'dock', 'aria-label': 'Your turn' });
-  private say = h('p', { class: 'sr', 'aria-live': 'polite', 'data-testid': 'say' });
-  private cardsText = h('p', { class: 'sr', 'data-testid': 'cards' });
-  private viewBtn = h('button', { class: 'pill', 'data-testid': 'view', onclick: () => this.pickLook() }, 'View');
-  private panelBtn = h('button', { class: 'round', 'data-testid': 'panel', onclick: () => this.setPanel(this.app.settings.panel === 'slim' ? 'full' : 'slim') });
-  private moodBtn = h('button', { class: 'my-mood', 'data-testid': 'my-mood', 'aria-haspopup': 'dialog', onclick: () => this.meet(this.g.hero) });
-  private peekBtn = h('button', { class: 'peek', 'data-testid': 'peek', 'aria-label': 'Look at your cards', hidden: true }, h('span', null, 'Hold to look'));
-  private looking = false;
-  private recentTalk: string[] = [];
-  private quietUntil = 0;
-  private news = h('p', { class: 'news', 'data-testid': 'news' });
-  private look: Look;
-  private bar = rack();
-  private readout = h('p', { class: 'readout', 'data-testid': 'readout' });
-  private hand = h('div', { class: 'me' });
-  private controls = h('div', { class: 'controls', 'data-testid': 'controls' });
-  private coachLine = h('p', { class: 'coach-line', hidden: true });
-  private plates = new Map<number, Plate>();
-  private show: Show | null = null;
-  private dead = false;
-  private rushing = false;
-  private decisions: Promise<void>[] = [];
-  private pending: { analysis: Promise<Analysis>; at: string } | null = null;
-  private lastOdds: Odds | null = null;
-  private marked = new Set<number>();
-  private potShown = 0;
-  private handBb = 0;
-  private observer: ResizeObserver;
-  private askedHint = false;
-  private lastRecords: DecisionRecord[] = [];
-  private size = '';
+  protected felt = h('div', { class: 'felt' });
+  protected over = h('div', { class: 'overlay' });
+  protected potEl = h('div', { class: 'pot-label', 'data-testid': 'pot' });
+  protected title = h('strong');
+  protected sub = h('span', { 'data-testid': 'level' });
+  protected dock = h('section', { class: 'dock', 'aria-label': 'Your turn' });
+  protected say = h('p', { class: 'sr', 'aria-live': 'polite', 'data-testid': 'say' });
+  protected cardsText = h('p', { class: 'sr', 'data-testid': 'cards' });
+  protected viewBtn = h('button', { class: 'pill', 'data-testid': 'view', onclick: () => this.pickLook() }, 'View');
+  protected panelBtn = h('button', { class: 'round', 'data-testid': 'panel', onclick: () => this.setPanel(this.app.settings.panel === 'slim' ? 'full' : 'slim') });
+  protected moodBtn = h('button', { class: 'my-mood', 'data-testid': 'my-mood', 'aria-haspopup': 'dialog', onclick: () => this.meet(this.g.hero) });
+  protected peekBtn = h('button', { class: 'peek', 'data-testid': 'peek', 'aria-label': 'Look at your cards', hidden: true }, h('span', null, 'Hold to look'));
+  protected looking = false;
+  protected recentTalk: string[] = [];
+  protected quietUntil = 0;
+  protected news = h('p', { class: 'news', 'data-testid': 'news' });
+  protected look: Look;
+  protected bar = rack();
+  protected readout = h('p', { class: 'readout', 'data-testid': 'readout' });
+  protected hand = h('div', { class: 'me' });
+  protected controls = h('div', { class: 'controls', 'data-testid': 'controls' });
+  protected coachLine = h('p', { class: 'coach-line', hidden: true });
+  protected plates = new Map<number, Plate>();
+  protected show: Show | null = null;
+  protected dead = false;
+  protected rushing = false;
+  protected decisions: Promise<void>[] = [];
+  protected pending: { analysis: Promise<Analysis>; at: string } | null = null;
+  protected lastOdds: Odds | null = null;
+  protected marked = new Set<number>();
+  protected potShown = 0;
+  protected handBb = 0;
+  protected observer: ResizeObserver;
+  protected askedHint = false;
+  protected lastRecords: DecisionRecord[] = [];
+  protected size = '';
 
-  constructor(private app: App, private saved: SavedGame) {
+  constructor(protected app: App, protected saved: SavedGame) {
     const v = VARIANTS[this.g.variant];
     this.look = saved.look ?? { view: app.settings.view, design: app.settings.design };
     this.title.textContent = v.name;
@@ -102,13 +102,26 @@ export class TableScreen {
     setSound(app.settings.sound);
   }
 
-  private get g() {
+  protected get g() {
     return this.saved.g;
   }
-  private get me() {
+  protected get me() {
     return this.g.seats[this.g.hero]!;
   }
-  private fmt = (n: number) => money(this.g, n);
+  protected fmt = (n: number) => money(this.g, n);
+  /** What was typed in the amount box, in chips. */
+  protected parse(text: string) {
+    const x = Number(text.replace(/[^\d.]/g, ''));
+    return Math.round(this.g.cents ? x * 100 : x);
+  }
+  protected plain = (n: number) => (this.g.cents && n % 100 ? (n / 100).toFixed(2) : String(this.g.cents ? n / 100 : n));
+  /** Do the players have feelings? Real people keep theirs to themselves. */
+  protected get moods() {
+    return this.app.settings.moods && !this.g.manual;
+  }
+  protected get known() {
+    return this.me.hole.length > 0 && this.me.hole.every((c) => c >= 0);
+  }
 
   async start() {
     this.buildPlates();
@@ -118,7 +131,7 @@ export class TableScreen {
     void this.loop();
   }
 
-  private async mount(): Promise<void> {
+  protected async mount(): Promise<void> {
     roomStyle(this.el, this.look.design);
     const bar = progressBar('Setting up the table');
     this.felt.append(bar.el);
@@ -142,13 +155,13 @@ export class TableScreen {
   }
 
   // --- The panel --------------------------------------------------------------------------
-  private setPanel(p: 'full' | 'slim') {
+  protected setPanel(p: 'full' | 'slim') {
     this.app.set('panel', p);
     this.paintPanel();
     if (this.g.toAct === this.g.hero && this.g.phase === 'bet' && this.pending) this.betControls(legal(this.g));
     if (this.lastOdds && this.pending) this.showOdds(this.lastOdds);
   }
-  private paintPanel() {
+  protected paintPanel() {
     const slim = this.app.settings.panel === 'slim';
     this.dock.classList.toggle('slim', slim);
     this.panelBtn.replaceChildren(icon(slim ? 'full' : 'slim'));
@@ -157,11 +170,11 @@ export class TableScreen {
 
   // --- Lifting your cards ----------------------------------------------------------------
   /** Your cards are face down unless you must choose which to swap, or the hand is over. */
-  private hidden() {
+  protected hidden() {
     const g = this.g;
     return this.app.settings.peek && g.phase !== 'done' && g.phase !== 'over' && !(g.phase === 'draw' && g.toAct === g.hero);
   }
-  private peekable() {
+  protected peekable() {
     const b = this.peekBtn;
     let from = 0;
     const lift = (x: number, ms = 0) => {
@@ -190,8 +203,8 @@ export class TableScreen {
     b.addEventListener('blur', drop);
   }
   /** Keep the cards, the lift area over them and the hand's name in step. */
-  private paintPeek() {
-    const on = this.hidden() && this.me.hole.length > 0 && !this.me.folded;
+  protected paintPeek() {
+    const on = this.hidden() && this.known && !this.me.folded;
     this.show?.cover(this.hidden());
     this.peekBtn.hidden = !on;
     if (on && this.show) {
@@ -204,11 +217,13 @@ export class TableScreen {
   }
 
   // --- Feelings and talk -------------------------------------------------------------------
-  private get minds(): Mind[] {
+  protected get minds(): Mind[] {
     return mindsOf(this.app, this.saved);
   }
-  private paintMoods() {
-    const on = this.app.settings.moods;
+  protected paintMoods() {
+    const on = this.moods;
+    this.moodBtn.hidden = !on;
+    if (!on) return;
     for (const s of this.g.seats) {
       const m = this.minds[s.id]!;
       const p = this.plates.get(s.id)!;
@@ -220,7 +235,7 @@ export class TableScreen {
     this.moodBtn.replaceChildren(moodMark(mine.mood), MOOD_INFO[mine.mood].name);
     this.moodBtn.setAttribute('aria-label', `You look ${MOOD_INFO[mine.mood].name.toLowerCase()}. Open your card`);
   }
-  private meet(seat: number) {
+  protected meet(seat: number) {
     if (!this.app.settings.moods) return toast('Turn on moods in the settings to see how players feel');
     playerSheet(this.app, this.saved, seat, this.minds, {
       changed: () => {
@@ -231,10 +246,10 @@ export class TableScreen {
     });
   }
   /** Maybe say something. `sure` skips the dice. */
-  private speak(seat: number, cue: Cue, sure = false) {
+  protected speak(seat: number, cue: Cue, sure = false) {
     const S = this.app.settings;
     const s = this.g.seats[seat];
-    if (!S.moods || !S.trash || this.rushing || !s || seat === this.g.hero || (s.out && !sure) || (!sure && performance.now() < this.quietUntil)) return;
+    if (!this.moods || !S.trash || this.rushing || !s || seat === this.g.hero || (s.out && !sure) || (!sure && performance.now() < this.quietUntil)) return;
     const mood = this.minds[seat]!.mood;
     if (!sure && whim.next() > chatty(characterOf(this.app, s.avatar).traits, mood, cue)) return;
     const text = line(cue, mood, whim, this.recentTalk);
@@ -242,7 +257,7 @@ export class TableScreen {
     this.quietUntil = performance.now() + 5200;
     this.bubble(seat, text);
   }
-  private bubble(seat: number, text: string) {
+  protected bubble(seat: number, text: string) {
     this.over.querySelectorAll('.bubble').forEach((x) => x.remove());
     const st = this.show?.stage;
     if (!st || this.dead) return;
@@ -261,8 +276,8 @@ export class TableScreen {
     setTimeout(() => el.remove(), life + 320);
   }
   /** Called once per finished hand: everyone reacts, then maybe somebody has something to say. */
-  private react() {
-    if (!this.app.settings.moods) return;
+  protected react() {
+    if (!this.moods) return;
     const g = this.g;
     const minds = this.minds;
     const out = g.seats.map((s) => outcome(g, s.id));
@@ -289,12 +304,12 @@ export class TableScreen {
     this.speak(top.id, x.won ? (x.swing > 0.5 ? 'bigwin' : 'win') : 'lose');
   }
 
-  private speed() {
+  protected speed() {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     return calm || this.rushing ? 0 : PACE[this.app.settings.pace];
   }
 
-  private pickLook() {
+  protected pickLook() {
     const before = { ...this.look };
     lookSheet(this.app, this.look, () => {
       this.saved.look = { ...this.look };
@@ -313,14 +328,14 @@ export class TableScreen {
   }
 
   /** New card faces need a new texture, so the stage is rebuilt. */
-  private async rebuild() {
+  protected async rebuild() {
     this.show?.destroy();
     this.show = null;
     await this.mount();
     this.syncText();
   }
 
-  private resize(force = false) {
+  protected resize(force = false) {
     const r = this.felt.getBoundingClientRect();
     const size = `${Math.round(r.width)}x${Math.round(r.height)}`;
     if (!this.show || r.width < 10 || (size === this.size && !force)) return;
@@ -331,7 +346,7 @@ export class TableScreen {
   }
 
   // --- Labels over the table -----------------------------------------------------------
-  private buildPlates() {
+  protected buildPlates() {
     for (const s of this.g.seats) {
       const stack = h('span', { class: 'stack' });
       const note = h('span', { class: 'note' });
@@ -345,11 +360,12 @@ export class TableScreen {
     }
   }
 
-  private place() {
+  protected place() {
     if (!this.show) return;
     const st = this.show.stage;
     this.felt.dataset.view = this.look.view;
     this.felt.classList.toggle('people', st.people);
+    this.felt.classList.toggle('crowd', this.g.seats.length > 6);
     settleStage(st, this.g);
     this.paintMoods();
     this.paintPeek();
@@ -358,13 +374,14 @@ export class TableScreen {
       if (id !== this.g.hero) placePlate(st, spot, p.el, this.felt.clientWidth);
       placeBet(st, spot, p.betEl);
     }
+    spreadPlates(st, [...this.plates].filter(([id]) => id !== this.g.hero).map(([, p]) => p.el), this.felt.clientWidth);
     const pot = st.project(st.layout.pot);
     this.potEl.style.transform = `translate(${pot.x}px, ${clearOfHand(st, pot.y + 14)}px) translate(-50%, 0)`;
     this.discardButtons();
   }
 
   /** Read everything straight from the game: used on load and after each hand. */
-  private syncText() {
+  protected syncText() {
     const g = this.g;
     for (const s of g.seats) {
       const p = this.plates.get(s.id)!;
@@ -379,20 +396,23 @@ export class TableScreen {
   }
 
   /** Bring a seat's badge in line with the engine. */
-  private mark(id: number, pop = false) {
+  protected mark(id: number, pop = false) {
     const s = this.g.seats[id]!;
     const p = this.plates.get(id)!;
     const live = this.g.phase === 'bet' || this.g.phase === 'draw';
     const kind = signalOf(s, live && s.hole.length > 0);
-    if (s.out) badge(p.note, p.el, 'none', `Out, ${ordinal(s.place)}`, pop);
+    if (s.out) badge(p.note, p.el, 'none', this.outText(s.place), pop);
     else badge(p.note, p.el, kind, badgeText(s, kind, this.fmt), pop);
     p.betEl.dataset.kind = kind;
   }
-  private act3d(id: number, s: Signal) {
+  protected outText(place: number) {
+    return place ? `Out, ${ordinal(place)}` : 'Away';
+  }
+  protected act3d(id: number, s: Signal) {
     if (this.show) this.show.stage.signal(this.show.spot(id), s);
   }
 
-  private paint() {
+  protected paint() {
     const g = this.g;
     for (const [id, p] of this.plates) {
       const s = g.seats[id]!;
@@ -407,22 +427,22 @@ export class TableScreen {
     this.potEl.textContent = `Pot ${this.fmt(this.potShown)}`;
     const st = g.stakes;
     const v = VARIANTS[g.variant];
-    const stakes = v.family === 'stud' || v.structure === 'FL' ? `Bets ${this.fmt(st.bb)} and ${this.fmt(st.bb * 2)}` : v.id === 'short' ? `Blind ${this.fmt(st.bb)}, ante ${this.fmt(Math.round(st.bb / 2))}` : `Blinds ${this.fmt(st.sb)}/${this.fmt(st.bb)}${st.ante ? `, ante ${st.ante}` : ''}`;
-    if (g.mode === 'tournament') {
+    const stakes = v.family === 'stud' || v.structure === 'FL' ? `Bets ${this.fmt(st.bb)} and ${this.fmt(st.bb * 2)}` : v.id === 'short' ? `Blind ${this.fmt(st.bb)}, ante ${this.fmt(Math.round(st.bb / 2))}` : `Blinds ${this.fmt(st.sb)}/${this.fmt(st.bb)}${st.ante ? `, ante ${this.fmt(st.ante)}` : ''}`;
+    if (g.mode === 'tournament' && !g.manual) {
       const left = g.handsPerLevel - ((Math.max(1, g.handNo) - 1) % g.handsPerLevel) - 1;
       this.sub.textContent = `${stakes}. ${left === 0 ? 'Up next hand' : `Up in ${left + 1} hands`}`;
     } else this.sub.textContent = stakes;
     this.paintHand();
-    this.cardsText.textContent = `Your cards: ${this.me.hole.map(cardLabel).join(', ') || 'none'}. Board: ${g.board.map(cardLabel).join(', ') || 'none'}.`;
+    this.cardsText.textContent = `Your cards: ${this.me.hole.filter((c) => c >= 0).map(cardLabel).join(', ') || 'none'}. Board: ${g.board.map(cardLabel).join(', ') || 'none'}.`;
   }
-  private paintHand() {
+  protected paintHand() {
     const g = this.g;
     const secret = this.hidden() && !this.looking && !this.me.folded && this.me.hole.length > 0;
-    const mine = this.me.folded || !this.me.hole.length ? '' : secret ? 'Cards face down' : describeHand(VARIANTS[g.variant], this.me.hole, g.board);
-    this.hand.replaceChildren(h('span', { class: `made ${mine.length > 28 ? 'long' : ''}`, 'data-testid': 'made' }, this.me.folded && g.handNo > 0 && g.phase !== 'done' ? 'Folded' : mine), this.moodBtn, h('span', { class: 'stack', 'data-testid': 'my-stack' }, this.fmt(this.plates.get(g.hero)!.chips)));
+    const mine = this.me.folded || !this.known ? '' : secret ? 'Cards face down' : describeHand(VARIANTS[g.variant], this.me.hole, g.board);
+    this.hand.replaceChildren(h('span', { class: `made ${mine.length > 28 ? 'long' : ''}`, 'data-testid': 'made' }, this.me.folded && g.handNo > 0 && g.phase !== 'done' ? 'Folded' : mine), this.moods ? this.moodBtn : '', h('span', { class: 'stack', 'data-testid': 'my-stack' }, this.fmt(this.plates.get(g.hero)!.chips)));
   }
 
-  private onEvent(e: GameEvent) {
+  protected onEvent(e: GameEvent) {
     const p = 'seat' in e ? this.plates.get(e.seat) : undefined;
     const name = 'seat' in e ? (e.seat === this.g.hero ? 'You' : this.g.seats[e.seat]!.name) : '';
     switch (e.t) {
@@ -431,7 +451,7 @@ export class TableScreen {
           const q = this.plates.get(s.id)!;
           q.chips = s.startStack;
           q.bet = 0;
-          badge(q.note, q.el, 'none', s.out ? `Out, ${ordinal(s.place)}` : '');
+          badge(q.note, q.el, 'none', s.out ? this.outText(s.place) : '');
           q.el.classList.remove('winner');
           this.act3d(s.id, 'none');
         }
@@ -484,7 +504,7 @@ export class TableScreen {
         this.say.textContent = `Board: ${e.cards.map(cardLabel).join(', ')}`;
         break;
       case 'show':
-        badge(p!.note, p!.el, 'none', shortHand(describeHand(VARIANTS[this.g.variant], this.g.seats[e.seat]!.hole, this.g.board)));
+        if (this.g.seats[e.seat]!.hole.every((c) => c >= 0)) badge(p!.note, p!.el, 'none', shortHand(describeHand(VARIANTS[this.g.variant], this.g.seats[e.seat]!.hole, this.g.board)));
         break;
       case 'win':
         this.potShown = Math.max(0, this.potShown - e.amount);
@@ -508,7 +528,7 @@ export class TableScreen {
   }
 
   // --- Game loop -------------------------------------------------------------------------
-  private async loop() {
+  protected async loop(): Promise<void> {
     if (this.g.phase === 'done') return void this.handOver();
     if (this.g.phase === 'idle') await this.deal();
     while (!this.dead) {
@@ -522,7 +542,7 @@ export class TableScreen {
       const began = performance.now();
       let a: Action;
       try {
-        a = await this.app.brain.decide(viewFor(g, g.toAct), this.app.settings.moods ? toneOf(this.minds[g.toAct]!) : undefined);
+        a = await this.app.brain.decide(viewFor(g, g.toAct), this.moods ? toneOf(this.minds[g.toAct]!) : undefined);
       } catch (e) {
         console.error(e);
         a = g.phase === 'draw' ? { type: 'draw', discard: [] } : legal(g).canCheck ? { type: 'check' } : { type: 'fold' };
@@ -536,7 +556,7 @@ export class TableScreen {
     }
   }
 
-  private async deal() {
+  protected async deal() {
     this.rushing = false;
     if (this.show) this.show.speed = this.speed();
     this.decisions = [];
@@ -556,7 +576,7 @@ export class TableScreen {
     this.syncText();
   }
 
-  private async apply(a: Action) {
+  protected async apply(a: Action) {
     const ev = act(this.g, a);
     this.saved.replay?.acts.push(a);
     this.persist();
@@ -566,11 +586,20 @@ export class TableScreen {
     if (this.g.phase !== 'done' && this.g.phase !== 'over' && this.me.folded) this.bar.set(null);
   }
 
-  private persist() {
-    if (this.g.phase !== 'over' && !this.me.out) void this.app.api.putSave(this.saved).catch(() => toast('This game could not be saved. Check your connection.'));
+  protected persist() {
+    if (this.g.phase !== 'over' && !this.me.out) void this.keep().catch(() => toast('This game could not be saved. Check your connection.'));
   }
 
-  private idle() {
+  protected keep() {
+    this.app.save = this.saved;
+    return this.app.keepGames();
+  }
+  protected drop() {
+    this.app.save = null;
+    return this.app.keepGames();
+  }
+
+  protected idle() {
     const g = this.g;
     const who = g.seats[g.toAct];
     if (this.me.folded && !this.rushing) {
@@ -580,14 +609,14 @@ export class TableScreen {
       this.controls.replaceChildren(h('p', { class: 'waiting' }, `${who?.name} is thinking`));
     }
   }
-  private rush() {
+  protected rush() {
     this.rushing = true;
     if (this.show) this.show.speed = 0;
     this.controls.replaceChildren();
   }
 
   // --- The player's turn -------------------------------------------------------------------
-  private async myTurn() {
+  protected async myTurn() {
     const g = this.g;
     const L = legal(g);
     const view = viewFor(g, g.hero);
@@ -615,7 +644,7 @@ export class TableScreen {
     }
   }
 
-  private showOdds(o: Odds) {
+  protected showOdds(o: Odds) {
     const S = this.app.settings;
     if (S.showWin) this.bar.set(o.equity, 0, S.showPrice ? o.need : 0);
     if (S.panel === 'slim') return this.readout.replaceChildren(h('button', { class: 'link', 'aria-label': 'Your odds in detail', onclick: () => this.oddsSheet() }, `${pct(o.win)} win${S.showPrice && o.need > 0 ? `, need ${pct(o.need)}` : ''}`));
@@ -627,29 +656,36 @@ export class TableScreen {
     this.readout.replaceChildren(...bits, more ? h('button', { class: 'link', onclick: () => this.oddsSheet() }, 'Details') : '');
   }
 
-  private oddsSheet() {
+  protected oddsSheet() {
     const o = this.lastOdds;
     if (!o) return;
     const S = this.app.settings;
     sheet('Your odds', [
-      h('p', null, S.readRanges ? 'Measured against hands that fit how the others have bet.' : 'Measured against random hands.'),
+      h('p', null, S.readRanges ? 'Measured against hands that fit how the others have bet. Before the flop, players who have not acted count only when they hold something worth playing.' : 'Measured against random hands.'),
       o.outs.length && S.showOuts ? [h('h3', null, `Cards that put you ahead: ${o.outs.length}`), h('p', { class: 'cards-inline' }, o.outs.map((c) => miniCard(cardToString(c))))] : null,
       o.finish.length && S.showFinish ? [h('h3', null, 'Where your hand ends up'), h('table', { class: 'finish' }, h('tbody', null, o.finish.map((p, i) => ({ p, i })).filter((x) => x.p > 0.004).reverse().map((x) =>
         h('tr', null, h('th', { scope: 'row' }, CATEGORY_NAMES[x.i]!), h('td', null, h('span', { class: 'track' }, h('span', { style: { width: pct(x.p) } }))), h('td', { class: 'num' }, x.p < 0.01 ? '<1%' : pct(x.p))))))] : null,
     ]);
   }
 
-  private betControls(L: Legal) {
+  /** The buttons for whoever acts next. At a real table that can be anyone. */
+  protected betControls(L: Legal, who = this.me, into: HTMLElement = this.controls, choose = (a: Action) => this.choose(a)) {
     const g = this.g;
     const v = VARIANTS[g.variant];
     const kids: Node[] = [];
-    const tip = this.suggestion();
+    const mine = who.id === g.hero;
+    const tip = mine ? this.suggestion() : null;
     let placed = false;
     let to = L.minTo;
     const verb = g.currentBet === 0 ? 'Bet' : g.currentBet < g.stakes.bb && v.family === 'stud' ? 'Complete to' : 'Raise to';
-    const raiseBtn = h('button', { class: 'btn primary', 'data-testid': 'raise', onclick: () => this.choose({ type: 'raise', to }) });
+    const raiseBtn = h('button', { class: 'btn primary', 'data-testid': 'raise', onclick: () => choose({ type: 'raise', to }) });
+    let written = '';
     const label = () => {
-      raiseBtn.replaceChildren(to >= this.me.bet + this.me.stack ? 'All in ' : `${verb} `, h('b', null, this.fmt(to)));
+      // Redrawing the button while a finger is on it would swallow the tap.
+      const now = `${verb}${to}`;
+      if (now === written) return;
+      written = now;
+      raiseBtn.replaceChildren(to >= who.bet + who.stack ? 'All in ' : `${verb} `, h('b', null, this.fmt(to)));
     };
     if (L.canRaise) {
       if (!L.fixed && L.maxTo > L.minTo) {
@@ -668,15 +704,15 @@ export class TableScreen {
           label();
         });
         const at = (f: number) => g.currentBet + f * (L.pot + L.toCall);
-        if (this.app.settings.panel === 'slim') {
-          const box = h('input', { type: 'text', inputmode: 'numeric', value: String(to), 'aria-label': 'Amount', 'data-testid': 'amount-box' }) as HTMLInputElement;
+        if (this.app.settings.panel === 'slim' || g.manual) {
+          const box = h('input', { type: 'text', inputmode: g.cents ? 'decimal' : 'numeric', value: this.plain(to), 'aria-label': 'Amount', 'data-testid': 'amount-box' }) as HTMLInputElement;
           const put = (x: number, show = true) => {
             set(x);
-            if (show) box.value = String(to);
+            if (show) box.value = this.plain(to);
           };
           box.addEventListener('focus', () => box.select());
           box.addEventListener('input', () => {
-            const x = Number(box.value.replace(/\D/g, ''));
+            const x = this.parse(box.value);
             if (x) put(x, false);
           });
           box.addEventListener('blur', () => put(to));
@@ -699,14 +735,14 @@ export class TableScreen {
     if (tip && !placed) kids.push(h('div', { class: 'presets' }, tip));
     const coach = coachById(this.app.profile.coachId);
     kids.push(h('div', { class: 'acts' },
-      this.app.settings.hints ? h('button', { class: 'ask', 'aria-label': `Ask ${coach.name} for a hint`, 'data-testid': 'hint', onclick: () => this.askCoach() }, face(coach.id)) : null,
-      L.canCheck ? null : h('button', { class: 'btn', 'data-testid': 'fold', onclick: () => this.choose({ type: 'fold' }) }, 'Fold'),
-      h('button', { class: 'btn call', 'data-testid': 'call', onclick: () => this.choose({ type: L.canCheck ? 'check' : 'call' }) }, L.canCheck ? 'Check' : [L.toCall >= this.me.stack ? 'All in ' : 'Call ', h('b', null, this.fmt(L.toCall))]),
+      this.app.settings.hints && mine && this.pending ? h('button', { class: 'ask', 'aria-label': `Ask ${coach.name} for a hint`, 'data-testid': 'hint', onclick: () => this.askCoach() }, face(coach.id)) : null,
+      L.canCheck ? null : h('button', { class: 'btn', 'data-testid': 'fold', onclick: () => choose({ type: 'fold' }) }, 'Fold'),
+      h('button', { class: 'btn call', 'data-testid': 'call', onclick: () => choose({ type: L.canCheck ? 'check' : 'call' }) }, L.canCheck ? 'Check' : [L.toCall >= who.stack ? 'All in ' : 'Call ', h('b', null, this.fmt(L.toCall))]),
       L.canRaise ? raiseBtn : null));
-    this.controls.replaceChildren(...kids);
+    into.replaceChildren(...kids);
   }
 
-  private drawControls() {
+  protected drawControls() {
     const coach = coachById(this.app.profile.coachId);
     const btn = h('button', { class: 'btn primary', 'data-testid': 'draw', onclick: () => this.choose({ type: 'draw', discard: [...this.marked] }) }, 'Stand pat');
     const tip = this.suggestion();
@@ -716,7 +752,7 @@ export class TableScreen {
   }
 
   /** Real buttons laid over the drawn cards, so swapping works by touch, keyboard and screen reader. */
-  private discardButtons() {
+  protected discardButtons() {
     this.over.querySelectorAll('.pick').forEach((x) => x.remove());
     if (!this.show || this.g.phase !== 'draw' || this.g.toAct !== this.g.hero) return;
     this.show.heroSpots().forEach((p, i) => {
@@ -733,7 +769,7 @@ export class TableScreen {
     });
   }
 
-  private askCoach() {
+  protected askCoach() {
     const p = this.pending;
     if (!p) return;
     // Reading the reasons is free when the pick is already on screen.
@@ -745,7 +781,7 @@ export class TableScreen {
   }
 
   /** The coach's pick as a button beside the bet sizes: one tap plays it. */
-  private suggestion(): HTMLButtonElement | null {
+  protected suggestion(): HTMLButtonElement | null {
     const p = this.pending;
     if (!this.app.settings.suggest || !p) return null;
     const coach = coachById(this.app.profile.coachId);
@@ -763,7 +799,7 @@ export class TableScreen {
     return b;
   }
 
-  private choose(a: Action) {
+  protected choose(a: Action) {
     const p = this.pending;
     const g = this.g;
     if (!p || g.toAct !== g.hero || (g.phase !== 'bet' && g.phase !== 'draw') || p.at !== `${g.handNo}.${g.log.length}`) return;
@@ -777,7 +813,7 @@ export class TableScreen {
     this.controls.replaceChildren();
     this.over.querySelectorAll('.pick').forEach((x) => x.remove());
     this.decisions.push(p.analysis.then((x) => {
-      const rec = gradeDecision(x, a, bb, n);
+      const rec = this.g.cents ? inMoney(gradeDecision(x, a, bb, n), this.fmt) : gradeDecision(x, a, bb, n);
       records.push(rec);
       if (this.app.settings.coachTalk && !this.dead && !this.pending) {
         this.coachLine.hidden = false;
@@ -792,7 +828,7 @@ export class TableScreen {
   }
 
   // --- After the hand ------------------------------------------------------------------------
-  private async handOver() {
+  protected async handOver(): Promise<void> {
     const g = this.g;
     this.over.querySelectorAll('.pick').forEach((x) => x.remove());
     this.bar.set(null);
@@ -825,7 +861,7 @@ export class TableScreen {
         next();
       } }, `Buy in again for ${this.fmt(g.startingStack)}`));
     } else {
-      if (this.lastRecords.length) buttons.push(h('button', { class: 'btn', 'data-testid': 'review', onclick: () => sheet('Hand review', [this.saved.replay ? h('button', { class: 'btn primary', 'data-testid': 'replay', onclick: () => this.app.go(`review/${this.saved.meta.id}/${g.handNo}`) }, 'Replay on the table') : null, handReview(this.lastRecords, this.me.hole.map(cardToString).join(' '), text)]) }, 'Review hand'));
+      if (this.lastRecords.length) buttons.push(h('button', { class: 'btn', 'data-testid': 'review', onclick: () => sheet('Hand review', [this.saved.replay ? h('button', { class: 'btn primary', 'data-testid': 'replay', onclick: () => this.app.go(`review/${this.saved.meta.id}/${g.handNo}`) }, 'Replay on the table') : null, handReview(this.lastRecords, this.me.hole.filter((c) => c >= 0).map(cardToString).join(' '), text)]) }, 'Review hand'));
       if (g.mode === 'cash' && this.me.stack < g.startingStack) buttons.push(h('button', { class: 'btn', onclick: () => {
         toast(`Added ${this.fmt(reload(g, g.hero))}`);
         this.syncText();
@@ -842,19 +878,22 @@ export class TableScreen {
     this.controls.replaceChildren(h('div', { class: 'acts' }, buttons));
   }
 
-  private async finish() {
+  protected async finish() {
     const end = closeGame(this.saved, this.app.profile);
     await this.app.api.addSession(end.session);
     await this.app.patch(end.profile);
-    await this.app.api.clearSave();
+    await this.drop();
     const gained = this.app.settings.moods ? growAll(this.app, this.saved, end.session.accuracy) : 0;
-    this.app.save = null;
     this.app.sessions.unshift({ ...end.session, userId: this.app.me.id });
     this.destroy();
     this.el.replaceWith(endingScreen(this.app, this.saved, end, gained));
   }
 
-  private leave() {
+  /** Hands that count towards a result. */
+  protected get played() {
+    return this.saved.meta.hands;
+  }
+  protected leave() {
     const g = this.g;
     const cash = g.mode === 'cash';
     const between = g.phase === 'done' || g.phase === 'idle';
@@ -863,16 +902,14 @@ export class TableScreen {
       h('div', { class: 'stack-btns' },
         h('button', { class: 'btn primary', 'data-testid': 'save-leave', onclick: () => {
           s.close();
-          this.app.save = this.saved;
           this.destroy();
           this.app.go('play');
         } }, 'Save and leave'),
         h('button', { class: 'btn', 'data-testid': 'end-game', onclick: async () => {
           s.close();
           if (cash && !between) return toast('Finish this hand first, then cash out.');
-          if (!this.saved.meta.hands) {
-            await this.app.api.clearSave();
-            this.app.save = null;
+          if (!this.played) {
+            await this.drop();
             this.destroy();
             return this.app.go('play');
           }
@@ -881,10 +918,13 @@ export class TableScreen {
     ]);
   }
 
-  private menu() {
+  protected menuTop(): HTMLElement | null {
+    return null;
+  }
+  protected menu() {
     const v = VARIANTS[this.g.variant];
     const { deck, cardSize, design } = this.app.settings;
-    sheet('Table', [h('h3', null, `How ${v.name} works`), h('ul', { class: 'rules' }, v.rules.map((r) => h('li', null, r))), settingsForm(this.app, true)], {
+    sheet('Table', [this.menuTop(), h('h3', null, `How ${v.name} works`), h('ul', { class: 'rules' }, v.rules.map((r) => h('li', null, r))), settingsForm(this.app, true)], {
       onClose: () => {
         const S = this.app.settings;
         setSound(S.sound);
@@ -921,6 +961,12 @@ export class TableScreen {
     this.show = null;
   }
 }
+
+/** Amounts at a real table are kept in cents, so write them out before they are stored. */
+const inMoney = (d: DecisionRecord, fmt: (n: number) => string): DecisionRecord => {
+  const say = (x: string) => dress(x, fmt);
+  return { ...d, did: say(d.did), best: say(d.best), chose: d.chose && say(d.chose), lines: d.lines?.map((l) => ({ ...l, label: say(l.label) })) };
+};
 
 export const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 

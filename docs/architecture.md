@@ -34,6 +34,8 @@ server/        Express, Passport, sessions
 
 **Feelings are data, not magic.** `src/core/mind.ts` is pure and seeded. `Character` (personality, experience, record) lasts between games in the `characters` table; `Mind` (meters, mood) lives in the saved game. Bots receive only a `Tone` of three capped numbers, so a mood can never carry hidden cards. `outcome()` reads finished hands and nothing a player at the table could not have seen.
 
+**A real table is the same engine, waiting to be told.** With `manual` set, `GameState` deals unknown cards (-1) and stops in two extra phases: `cards`, until `dealBoard` says what came, and `show`, until `settle` says who had what or who won. Everything entered is a `Step` in the hand's `Replay`, so taking something back is playing the hand again without its last step. `src/ui/real-table.ts` extends `TableScreen` and only replaces the parts that ask bots or the shuffler. Money is kept in cents (`cents`), and the coach's bets are rounded to the small blind (`grain`). The practice game and the real one are stored side by side in the one saved-game row.
+
 **The house always wins, so the rating ignores money.** In the casino games, a rating follows `HouseMark`s: how good each bet and play was, and the dealer's questions. The numbers are worked out, not typed in: baccarat counts every deal, craps every roll, blackjack every card still unseen. `tests/unit/casino.test.ts` checks them against published figures. Every game goes through `src/core/casino/play.ts`, so the screen does not need to know its rules.
 
 **Casino advice never sees hidden cards.** `advice.ts` works from `visible(g)`, which leaves out the dealer's hole card and the order of the shoe. A test swaps the hole card and expects the same advice.

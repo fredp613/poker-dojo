@@ -55,6 +55,8 @@ export interface SavedGame {
   minds?: Mind[];
   /** The hand in which you last said something to each seat. */
   spoken?: Record<number, number>;
+  /** A real table that should not change your rating. */
+  unranked?: boolean;
 }
 
 const uid = () => crypto.randomUUID();
@@ -74,7 +76,49 @@ export function createGame(s: Setup, me: string, rng?: Rng): SavedGame {
   return { v: 1, g, meta: { id: uid(), startedAt: Date.now(), level: s.level, decisions: 0, hints: 0, help: 0, accSum: 0, accN: 0, lossBb: 0, grades: {}, hands: 0 } };
 }
 
+export interface LiveSetup {
+  variant: VariantId;
+  mode: Mode;
+  sb: number;
+  bb: number;
+  ante: number;
+  /** You first, then everyone clockwise from your left. Amounts are in dollars, or in chips for a tournament. */
+  players: { name: string; stack: number }[];
+  button: number;
+  /** How strong the others are, 1–5. Your rating is measured against this. */
+  level: number;
+  ranked: boolean;
+}
+export const REAL_GAMES: VariantId[] = ['nlhe', 'plo', 'plo8', 'short', 'lhe', 'plo5'];
+export const MAX_SEATS = 9;
+export const DEFAULT_LIVE: LiveSetup = {
+  variant: 'nlhe', mode: 'cash', sb: 1, bb: 2, ante: 0, button: 0, level: 2, ranked: true,
+  players: [{ name: '', stack: 200 }, { name: '', stack: 200 }, { name: '', stack: 200 }, { name: '', stack: 200 }],
+};
+/** Real players borrow a portrait nobody else at the table has. */
+export const freeFace = (used: string[]) => (OPPONENTS.find((o) => !used.includes(o.id)) ?? OPPONENTS[0]!).id;
+
+export function createLive(s: LiveSetup, me: string): SavedGame {
+  const cents = s.mode === 'cash';
+  const k = (x: number) => Math.round(cents ? x * 100 : x);
+  const used: string[] = [];
+  const g = newGame({
+    variant: s.variant, mode: s.mode, stakes: { sb: k(s.sb), bb: k(s.bb), ante: k(s.ante) }, startingStack: k(s.players[0]!.stack), manual: { button: s.button, cents },
+    players: s.players.map((p, i) => {
+      const avatar = i === 0 ? 'you' : freeFace(used);
+      used.push(avatar);
+      return { name: p.name.trim() || (i === 0 ? me : `Player ${i + 1}`), avatar, bot: null, stack: k(p.stack) };
+    }),
+  });
+  return { v: 1, g, unranked: !s.ranked, meta: { id: uid(), startedAt: Date.now(), level: s.level, decisions: 0, hints: 0, help: 0, accSum: 0, accN: 0, lossBb: 0, grades: {}, hands: 0 } };
+}
+
 /** Saved games come back from storage, so check the shape before trusting it. */
+export function readLive(x: unknown): SavedGame | null {
+  const s = x as SavedGame | null;
+  return s && s.v === 1 && s.g?.v === 1 && s.g.manual && s.g.variant in VARIANTS && Array.isArray(s.g.seats) && !!s.g.seats[s.g.hero] ? s : null;
+}
+
 export function readSave(x: unknown): SavedGame | null {
   const s = x as SavedGame | null;
   if (!s || s.v !== 1 || s.g?.v !== 1 || !(s.g.variant in VARIANTS) || !Array.isArray(s.g.seats) || s.g.phase === 'over') return null;
@@ -115,7 +159,7 @@ export function closeHand(s: SavedGame, decisions: DecisionRecord[], bb: number)
     bets: mine.filter((e) => e.type === 'raise').length, calls: mine.filter((e) => e.type === 'call').length,
     showdown, won: won > 0, accuracy: decisions.length ? decisions.reduce((a, d) => a + d.accuracy, 0) / decisions.length : null,
     evLossBb: decisions.reduce((a, d) => a + d.lossBb, 0),
-    detail: { no: g.handNo, hole: me.hole.map(cardToString).join(' '), board: g.board.map(cardToString).join(' '), result: resultText(g), decisions, replay: s.replay },
+    detail: { no: g.handNo, hole: me.hole.filter((c) => c >= 0).map(cardToString).join(' '), board: g.board.map(cardToString).join(' '), result: resultText(g), decisions, replay: s.replay },
   };
 }
 
@@ -127,13 +171,17 @@ export function resultText(g: GameState): string {
     const s = g.seats[id]!;
     const amount = g.results.reduce((a, p) => a + p.winners.filter((w) => w.seat === id).reduce((b, w) => b + w.amount, 0), 0);
     const who = id === g.hero ? 'You win' : `${s.name} wins`;
-    return `${who} ${money(g, amount)}${contested ? ` with ${lower(describeHand(v, s.hole, g.board))}` : ''}`;
+    return `${who} ${money(g, amount)}${contested && s.hole.every((c) => c >= 0) && s.up.every(Boolean) ? ` with ${lower(describeHand(v, s.hole, g.board))}` : ''}`;
   }).join('. ');
 }
 /** "Pair of nines" reads better mid-sentence as "pair of nines", but "T-9-7-5-4 low" must keep its T. */
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
 
-export const money = (g: { mode: Mode }, n: number) => (g.mode === 'cash' ? `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-CA')}` : n.toLocaleString('en-CA'));
+export const money = (g: { mode: Mode; cents?: true }, n: number) => {
+  if (g.mode !== 'cash') return n.toLocaleString('en-CA');
+  const x = Math.abs(g.cents ? n / 100 : n);
+  return `${n < 0 ? '-' : ''}$${x.toLocaleString('en-CA', x % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : undefined)}`;
+};
 
 export interface Ending {
   session: Omit<Session, 'userId'>;
@@ -155,10 +203,12 @@ export function closeGame(s: SavedGame, p: Profile): Ending {
   const place = tournament ? me.place || g.seats.filter((x) => !x.out).length : null;
   const net = tournament ? 0 : me.stack - me.bought;
   const netBb = Math.round((net / g.stakes.bb) * 10) / 10;
-  const r = tournament
+  const now = tournament ? p.tournamentRating : p.cashRating;
+  const r = s.unranked ? { before: now, after: now, delta: 0 } : tournament
     ? rateTournament(p.tournamentRating, p.tournamentGames, place!, foes.map((f) => ({ rating, place: f.out && f.place > place! ? f.place : 0 })), assist)
     : rateCash(p.cashRating, p.cashGames, netBb, meta.hands, foes.map(() => rating), assist);
   const result = tournament ? 1 - (place! - 1) / (g.seats.length - 1) : 0.5 + 0.5 * Math.tanh(netBb / (9 * Math.sqrt(Math.max(1, meta.hands))));
+  const played = s.unranked ? 0 : 1;
   const peak = Math.max(p.peakRating, r.after);
   return {
     session: {
@@ -166,8 +216,8 @@ export function closeGame(s: SavedGame, p: Profile): Ending {
       place, netBb, accuracy: Math.round(accuracy * 10) / 10, score: meta.accN ? gameScore(accuracy, result) : 0, ratingBefore: r.before, ratingAfter: r.after, assist,
     },
     profile: tournament
-      ? { tournamentRating: r.after, tournamentGames: p.tournamentGames + 1, peakRating: peak }
-      : { cashRating: r.after, cashGames: p.cashGames + 1, peakRating: peak },
+      ? { tournamentRating: r.after, tournamentGames: p.tournamentGames + played, peakRating: peak }
+      : { cashRating: r.after, cashGames: p.cashGames + played, peakRating: peak },
     delta: r.delta,
     unlocked: COACHES.filter((c) => c.unlock > p.peakRating && c.unlock <= peak),
   };

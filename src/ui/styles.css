@@ -416,6 +416,63 @@ ul.answers .wrong { box-shadow: inset 0 0 0 2px var(--worst); }
 .systems li { display: flex; gap: 12px; align-items: center; }
 .systems div { flex: 1; display: grid; }
 
+/* A real table */
+@media (max-width: 700px) {
+  .crowd .plate .face { width: 42px; height: 42px; }
+  .crowd .plate .who { padding-inline: 5px; min-width: 0; }
+  .crowd .plate .name { max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crowd.people .plate .name { max-width: 38px; font-size: .74rem; }
+  .crowd.people .plate .stack { font-size: .76rem; }
+  .crowd.people .plate .who { padding-inline: 3px; }
+  .crowd .note { font-size: .72rem; }
+}
+.entry { display: grid; gap: 5px; min-width: 0; }
+.entry > span:first-child { font-size: .92rem; color: var(--soft); }
+.entry select, .name-box, .money-box { min-height: 44px; border-radius: 10px; border: 1px solid var(--plum-line); background: var(--plum-up); color: inherit; font: inherit; padding: 0 12px; width: 100%; min-width: 0; }
+.money-box { display: flex; align-items: center; gap: 2px; padding: 0 10px; }
+.money-box input { flex: 1; width: 100%; min-width: 0; height: 42px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px; }
+.seats { display: grid; gap: 8px; }
+.seat-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 104px 34px; gap: 7px; align-items: center; }
+.round.small { width: 34px; height: 34px; font-size: 1.3rem; }
+.round.ghost { visibility: hidden; }
+.dealer-pick { position: relative; display: grid; place-items: center; width: 38px; height: 44px; cursor: pointer; }
+.dealer-pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.dealer-pick span { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 800 1rem/1 var(--display); box-shadow: inset 0 0 0 2px var(--plum-line); color: var(--soft); }
+.dealer-pick input:checked + span { background: var(--stock); color: var(--ink); box-shadow: none; }
+.dealer-pick input:focus-visible + span { outline: 3px solid var(--sky); outline-offset: 2px; }
+.with-btn { display: grid; grid-template-columns: 1fr 92px; gap: 10px; align-items: end; }
+.player-parts > .btn { width: 100%; }
+.made .link.plain { color: inherit; text-decoration: none; font: inherit; padding: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.undo { flex: none !important; min-height: 32px; padding: 0 14px; }
+.undo:disabled { opacity: .45; }
+.real .me .made { overflow: visible; }
+.picked { display: flex; justify-content: center; gap: 8px; min-height: 58px; }
+.slot-card { width: 42px; height: 56px; border-radius: 7px; border: 2px dashed var(--plum-line); display: grid; place-items: center; align-content: center; }
+.slot-card.next { border-color: var(--raise); }
+.all-cards { display: grid; gap: 7px; }
+.suit { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.suit.short { grid-template-columns: repeat(9, 1fr); }
+.deck-card, .slot-card.on { background: #fbf7ee; color: #17141c; border: 0; border-radius: 7px; }
+.deck-card { min-height: 38px; display: flex; align-items: center; justify-content: center; gap: 1px; padding: 0; }
+.deck-card b, .slot-card b { font: 800 1.12rem/1 var(--display); }
+.deck-card i, .slot-card i { font-style: normal; font-size: 1rem; line-height: 1; }
+.s1 .deck-card, .s2 .deck-card, .slot-card.on.s1, .slot-card.on.s2 { color: #b3141f; }
+.deck-card:disabled { opacity: .22; }
+.deck-card[aria-pressed=true] { box-shadow: 0 0 0 3px var(--raise); }
+.hands { display: grid; gap: 10px; list-style: none; padding: 0; margin: 0; }
+.hands li { display: flex; align-items: center; gap: 9px; }
+.hands .face { width: 36px; height: 36px; flex: none; }
+.hands strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hands .chip-btn { flex: none; padding: 0 12px; }
+.cards-btn { padding: 4px; }
+.who-won { display: grid; gap: 5px; margin-top: 10px; }
+.showdown { display: grid; gap: 14px; }
+.showdown .chip-btn:not([aria-pressed=true]), .player-parts .chip-btn, .player-parts .stepper { background: var(--plum-line); }
+.showdown summary { cursor: pointer; padding: 6px 0; font-weight: 700; }
+.showdown .remarks { flex-wrap: wrap; }
+.preview { font-weight: 700; }
+
 /* Themes and decks */
 .themes, .decks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .themes legend, .decks legend { grid-column: 1 / -1; }
