@@ -5,10 +5,12 @@ import { standingHelp } from '../app/settings';
 import type { Odds } from '../core/ai/analysis';
 import { cardToString } from '../core/cards';
 import { type Action, addSeat, boardNeeds, type Card, type GameEvent, knownCards, legal, reload, type Seat, setHole, settle, type Showdown, sidePots, viewFor } from '../core/engine';
+import { coachById } from '../core/coaches';
 import { passTo, type Step, step, undoStep } from '../core/replay';
 import { VARIANTS } from '../core/variants';
 import { pickCards } from './card-picker';
 import { face, h, sheet, toast, toggle } from './dom';
+import { hintSheet } from './hint-sheet';
 import { numberBox } from './real-setup';
 import { handReview } from './review';
 import { miniCard, TableScreen } from './table-screen';
@@ -178,7 +180,7 @@ export class RealTable extends TableScreen {
     const g = this.g;
     const v = VARIANTS[g.variant];
     const cards = await pickCards({
-      title: 'Your cards', note: `Tap the ${HOLE[v.hole]} you were dealt. Only you see them here.`, v, n: v.hole, taken: knownCards(g, g.hero), skip: first ? 'Not now' : undefined,
+      title: 'Your cards', note: `Tap the ${HOLE[v.hole]} you were dealt. ${coachById(this.app.profile.coachId).name.split(' ')[0]} needs them to give you advice.`, v, n: v.hole, taken: knownCards(g, g.hero), skip: first ? 'Play without the coach' : undefined,
     });
     if (!cards || this.dead) return;
     setHole(g, g.hero, cards);
@@ -190,6 +192,32 @@ export class RealTable extends TableScreen {
     this.show?.sync();
     this.syncText();
     if (!first && !this.busy) void this.loop();
+  }
+
+  /** The coach is there all hand long: for your turn, for a plan before it, or to ask for your cards. */
+  protected override askCoach() {
+    const g = this.g;
+    if (this.busy) return;
+    if (!this.known) return void this.askHole().then(() => {
+      if (this.known && !this.dead) this.askCoach();
+    });
+    if (this.pending) return super.askCoach();
+    const pass = passTo(g, g.hero);
+    if (!pass) return toast('You have nothing left to decide in this round');
+    if (!this.app.settings.suggest) this.saved.meta.hints++;
+    const t = structuredClone(g);
+    for (const a of pass) step(t, a);
+    const coach = coachById(this.app.profile.coachId);
+    hintSheet(this.app, this.app.brain.analyse(viewFor(t, t.hero), t.hero, coach.effort), {
+      variant: g.variant, bb: g.stakes.bb, turn: g.log.length + g.handNo, fmt: this.fmt,
+      note: `Your plan if ${this.actingBefore(pass)} ${pass.every((a) => a.type === 'fold') ? (pass.length > 1 ? 'fold' : 'folds') : pass.every((a) => a.type === 'check') ? (pass.length > 1 ? 'check' : 'checks') : 'check or fold'}. Ask again if someone bets.`,
+    });
+  }
+  /** Without your cards there is nothing to suggest, so the same button asks for them. */
+  protected override suggestion() {
+    if (this.known || !(this.app.settings.suggest || this.app.settings.hints)) return super.suggestion();
+    const coach = coachById(this.app.profile.coachId);
+    return h('button', { class: 'tip', 'data-testid': 'cards-for-coach', onclick: () => void this.askHole() }, face(coach.id, ''), h('span', null, 'Set your cards'));
   }
 
   private waitForBoard(quiet: boolean) {
