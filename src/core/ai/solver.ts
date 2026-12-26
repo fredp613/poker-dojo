@@ -179,7 +179,8 @@ export function solve(view: GameState, me: number, rng: Rng, o: SolveOptions = {
     const potTo = bet + pot + owe;
     const min = root ? Math.min(L.minTo, max) : Math.min(max, bet + Math.max(bb, owe));
     const top = v.structure === 'PL' ? Math.min(max, potTo) : max;
-    const at = (f: number) => Math.max(min, Math.min(top, Math.round(bet + f * (pot + owe))));
+    const unit = view.grain ?? 1;
+    const at = (f: number) => Math.max(min, Math.min(top, Math.round((bet + f * (pot + owe)) / unit) * unit));
     const out = root ? [at(0.5), at(1)] : [at(0.8)];
     // Shoving only enters the tree when it is a realistic size.
     if (top <= potTo * (root ? 2.2 : 1.6) || (view.street === 0 && top <= 14 * bb)) out.push(top);

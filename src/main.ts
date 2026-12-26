@@ -14,6 +14,8 @@ import { gameReviewScreen, HandPlayer } from './ui/game-review';
 import { houseRow, readHouseSave } from './app/house';
 import { isHouse } from './core/casino/types';
 import { casinoScreen } from './ui/casino';
+import { realSetupScreen } from './ui/real-setup';
+import { RealTable } from './ui/real-table';
 import { HouseScreen } from './ui/house-screen';
 import { progressBar } from './ui/progress';
 import { settingsScreen } from './ui/settings';
@@ -69,6 +71,14 @@ function route_() {
         void t.start();
       }
       return;
+    case 'real': {
+      if (rest[0] !== 'table' || !app.live) return shell('play', realSetupScreen(app));
+      const t = new RealTable(app, app.live);
+      table = t;
+      root.replaceChildren(t.el);
+      void t.start();
+      return;
+    }
     case 'review': {
       const [id = '', no] = rest;
       if (!no) return shell('stats', gameReviewScreen(app, id));

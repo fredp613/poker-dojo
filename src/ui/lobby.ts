@@ -25,6 +25,10 @@ export function lobbyScreen(app: App) {
         h('button', { class: 'coach-chip', onclick: () => app.go('coaches') }, face(coach.id), h('span', null, h('small', null, 'Coach'), coach.name.split(' ')[0]!))),
       s ? h('section', { class: 'resume' }, h('div', null, h('h2', null, VARIANTS[s.g.variant].name), h('p', null, `${s.g.mode === 'cash' ? 'Cash game' : 'Tournament'}, hand ${s.g.handNo}. You have ${money(s.g, s.g.seats[s.g.hero]!.stack + s.g.seats[s.g.hero]!.bet)}.`)),
         h('button', { class: 'btn primary', 'data-testid': 'resume', onclick: () => app.go('table') }, 'Resume')) : null,
+      app.live ? h('section', { class: 'resume' }, h('div', null, h('h2', null, 'Your real table'), h('p', null, `${VARIANTS[app.live.g.variant].name}, hand ${app.live.g.handNo}. You have ${money(app.live.g, app.live.g.seats[app.live.g.hero]!.stack + app.live.g.seats[app.live.g.hero]!.bet)}.`)),
+        h('button', { class: 'btn primary', 'data-testid': 'resume-real', onclick: () => app.go('real/table') }, 'Resume'))
+        : h('section', { class: 'resume' }, h('div', null, h('h2', null, 'Playing in real life?'), h('p', null, 'Enter the cards and bets from your own table, and your coach follows along.')),
+          h('button', { class: 'btn', 'data-testid': 'real', onclick: () => app.go('real') }, 'Set up')),
       h('h1', null, 'Pick a game'),
       h('div', { class: 'games', role: 'radiogroup', 'aria-label': 'Poker game' }, VARIANT_LIST.map((x) => h('label', { class: 'game', 'data-testid': `game-${x.id}` },
         h('input', { type: 'radio', name: 'game', checked: x.id === setup.variant, onchange: () => {

@@ -75,6 +75,28 @@ export function placePlate(st: Stage, spot: number, el: HTMLElement, width: numb
   el.style.transform = `translate(${x}px, ${Math.max(st.people ? 58 : 30, a.y)}px) translate(-50%, ${st.people ? '-100%' : '-50%'})`;
 }
 
+/** With seven or more people in a row, slide names sideways until none covers another. */
+export function spreadPlates(st: Stage, els: HTMLElement[], width: number) {
+  if (!st.people || els.length < 6) return;
+  const all = els.map((el) => {
+    const [, x = '0', y = '0'] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(el.style.transform) ?? [];
+    return { el, x: Number(x), y: Number(y), w: el.offsetWidth + 3 };
+  }).sort((a, b) => a.x - b.x);
+  const near = (a: { y: number }, b: { y: number }) => Math.abs(a.y - b.y) < 40;
+  for (let pass = 0; pass < 4; pass++) {
+    all.forEach((p, i) => {
+      for (const q of all.slice(0, i)) if (near(p, q)) p.x = Math.max(p.x, q.x + (p.w + q.w) / 2);
+      p.x = Math.max(p.w / 2, p.x);
+    });
+    for (let i = all.length - 1; i >= 0; i--) {
+      const p = all[i]!;
+      p.x = Math.min(width - p.w / 2, p.x);
+      for (const q of all.slice(i + 1)) if (near(p, q)) p.x = Math.min(p.x, q.x - (p.w + q.w) / 2);
+    }
+  }
+  for (const p of all) p.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+}
+
 const word = (kind: Signal, t: string) => h('b', { class: `w-${kind}` }, t);
 
 /** One line that answers "what am I facing?" before you look anywhere else. */

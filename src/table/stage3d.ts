@@ -133,7 +133,7 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
   const angleOf = (seat: number) => {
     if (!spec.people || seat === 0) return seatAngle(seat, n);
     if (n === 2) return Math.PI * 1.5;
-    const span = [0, 0, 0, 80, 118, 146, 168][n]! * (Math.PI / 180);
+    const span = [0, 0, 0, 80, 118, 146, 168, 186, 202, 216][n]! * (Math.PI / 180);
     return Math.PI * 1.5 - span / 2 + ((seat - 1) * span) / (n - 2);
   };
   const at = (seat: number, k: number, off = 0) => {
@@ -322,7 +322,7 @@ export async function createStage3D(deck: DeckStyle, view: ViewId, designId: Des
       half.z *= 1 + room * (spec.people ? 1.25 : 0.5);
       const ring = !spec.people;
       buildTable();
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 9; i++) {
         const p = at(i, 1, ring ? 0.2 : 0.62 * spec.people);
         anchors[i] = new THREE.Vector3(p.x, ring || i === 0 ? 0.25 : 1.62 * spec.people, p.z);
       }

@@ -9,7 +9,7 @@ const N = 40;
 export function rack(label = 'Your share of the pot') {
   const chips = Array.from({ length: N }, () => h('i'));
   const notch = h('b', { class: 'notch', hidden: true });
-  const el = h('div', { class: 'rack', role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('div', { class: 'rack-chips' }, chips), notch);
+  const el = h('div', { class: 'rack', role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0, 'aria-valuetext': 'Not known yet' }, h('div', { class: 'rack-chips' }, chips), notch);
   return {
     el,
     set(win: number | null, tie = 0, need = 0) {
@@ -19,7 +19,9 @@ export function rack(label = 'Your share of the pot') {
       chips.forEach((c, i) => {
         c.className = i < w ? 'you' : i < t ? 'tie' : '';
       });
-      if (win !== null) el.setAttribute('aria-valuenow', String(Math.round(win * 100)));
+      const p = Math.round((win ?? 0) * 100);
+      el.setAttribute('aria-valuenow', String(p));
+      el.setAttribute('aria-valuetext', win === null ? 'Not known yet' : `${p}%`);
       notch.hidden = !(need > 0 && win !== null);
       notch.style.left = `${need * 100}%`;
     },

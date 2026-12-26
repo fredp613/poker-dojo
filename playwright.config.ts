@@ -8,7 +8,7 @@ export default defineConfig({
   projects: [
     { name: 'phone', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium', baseURL: 'http://localhost:4173/poker-dojo/' }, testIgnore: /(server|sanity)\.spec/ },
     { name: 'sanity', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium', baseURL: 'http://localhost:4173/poker-dojo/' }, testMatch: /sanity\.spec/ },
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: 'http://localhost:4173/poker-dojo/' }, testMatch: /(game|look|style|casino)\.spec/ },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: 'http://localhost:4173/poker-dojo/' }, testMatch: /(game|look|style|casino|real)\.spec/ },
     { name: 'server', use: { viewport: { width: 1280, height: 800 }, baseURL: 'http://localhost:3100/' }, testMatch: /server\.spec/ },
   ],
   webServer: [

@@ -92,6 +92,11 @@ export interface Stage {
 export function seatAngle(i: number, n: number): number {
   // With four players the side seats would sit level with the board, so lift them above it.
   if (n === 4 && i % 2) return Math.PI * (i === 1 ? 1.13 : 1.87);
+  // A full table leaves room for your own cards: the rest share the ring from beside them.
+  if (n > 6 && i > 0) {
+    const gap = Math.PI * 0.34;
+    return Math.PI / 2 + gap + ((i - 1) * (2 * Math.PI - 2 * gap)) / (n - 2);
+  }
   return Math.PI / 2 + (i * 2 * Math.PI) / n;
 }
 

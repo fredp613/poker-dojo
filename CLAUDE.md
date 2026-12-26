@@ -15,6 +15,7 @@ Practice app for poker and four casino games. Read `README.md` for features and 
 - `src/core` stays pure: no DOM, storage, `Date` or `Math.random`. Randomness comes in as an `Rng`.
 - AI, odds and hints only ever see `viewFor(state, seat)`. Never pass them a raw `GameState`.
 - `GameState` is saved as JSON. If its shape changes, bump `v` and handle old saves in `readSave`.
+- A real table (`manual`) never deals, guesses or shuffles a card. Unknown cards are -1, so check before naming or scoring a hand. New things a person can enter must be a `Step`, or Undo and replays will break.
 - All SQL goes in `src/db/store.ts` and must work on both drivers. After editing `schema.ts`, run `npm run db:generate` and commit `drizzle/` and `src/db/migrations.ts`. Never edit a released migration.
 - Casino games live in `src/core/casino`. A new one implements the functions `play.ts` calls and gets a level list, coaches, regulars, questions and a board in `src/ui/house-boards.ts`. Advice may use `visible(g)`, never `g.dealer[1]` or `g.shoe`.
 - Casino ratings follow decisions and answers, never winnings.

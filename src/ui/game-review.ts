@@ -3,8 +3,8 @@ import { GRADE_ORDER, reviewGame, worstGrade } from '../app/review';
 import { money, resultText } from '../app/session';
 import { PACE } from '../app/settings';
 import { coachById } from '../core/coaches';
-import { act, type GameEvent, type GameState, potTotal, viewFor } from '../core/engine';
-import { replayTo } from '../core/replay';
+import { type GameEvent, type GameState, potTotal, viewFor } from '../core/engine';
+import { replayTo, step } from '../core/replay';
 import { describeHand, type VariantId, VARIANTS } from '../core/variants';
 import type { DecisionRecord, Hand } from '../db/schema';
 import { Show } from '../table/show';
@@ -14,7 +14,7 @@ import { hintSheet } from './hint-sheet';
 import { rack } from './rack';
 import { gradeMark } from './review';
 import { lookSheet, roomStyle } from './look';
-import { badge, badgeText, clearOfHand, placeBet, placePlate, settleStage, signalOf } from './signals';
+import { badge, badgeText, clearOfHand, placeBet, placePlate, settleStage, spreadPlates, signalOf } from './signals';
 import { createStage, type Look } from './stage';
 import { miniCard, ordinal } from './table-screen';
 
@@ -38,7 +38,7 @@ export function gameReviewScreen(app: App, id: string) {
       const last = r.hands.at(-1)!.detail.replay!;
       stacks.push(replayTo(last, last.acts.length).g.seats[last.start.hero]!.stack);
     }
-    const fmt = (n: number) => money(first, n);
+    const fmt = (n: number) => money(first.detail.replay?.start ?? { mode: first.mode as 'cash' | 'tournament' }, n);
     const head = !x ? 'Game in progress' : x.mode === 'cash' ? `${x.netBb >= 0 ? 'Up' : 'Down'} ${Math.abs(x.netBb)} big blinds` : x.place === 1 ? 'You won' : `You finished ${ordinal(x.place!)} of ${x.players}`;
     root.replaceChildren(
       h('h1', null, 'Game review'),
@@ -100,7 +100,7 @@ export class HandPlayer {
   }
 
   private back() {
-    this.app.go(this.app.save?.meta.id === this.id ? 'table' : `review/${this.id}`);
+    this.app.go(this.app.save?.meta.id === this.id ? 'table' : this.app.live?.meta.id === this.id ? 'real/table' : `review/${this.id}`);
   }
 
   async start() {
@@ -187,12 +187,14 @@ export class HandPlayer {
     const st = this.show.stage;
     this.felt.dataset.view = this.look.view;
     this.felt.classList.toggle('people', st.people);
+    this.felt.classList.toggle('crowd', this.g.seats.length > 6);
     settleStage(st, this.g);
     for (const [id, p] of this.labels) {
       const spot = this.show.spot(id);
       placePlate(st, spot, p.el, this.felt.clientWidth);
       placeBet(st, spot, p.bet);
     }
+    spreadPlates(st, [...this.labels].filter(([id]) => id !== this.g.hero).map(([, p]) => p.el), this.felt.clientWidth);
     const pot = st.project(st.layout.pot);
     this.pot.style.transform = `translate(${pot.x}px, ${clearOfHand(st, pot.y + 14)}px) translate(-50%, 0)`;
   }
@@ -243,8 +245,8 @@ export class HandPlayer {
         d.lines?.length ? h('table', { class: 'lines' }, h('tbody', null, d.lines.map((l, i) => h('tr', { class: `${i === 0 ? 'top' : ''} ${l.label === (d.chose ?? d.did) ? 'did' : ''}` }, h('th', { scope: 'row' }, l.label), h('td', { class: 'num' }, `${l.ev > 0.04 ? '+' : ''}${(Math.abs(l.ev) < 0.05 ? 0 : l.ev).toFixed(1)} bb`))))) : '');
     } else if (over) this.verdict.replaceChildren(h('p', null, resultText(g)), h('p', { class: 'fine' }, this.hand.netBb >= 0 ? `You gained ${this.hand.netBb.toFixed(1)} big blinds.` : `You lost ${Math.abs(this.hand.netBb).toFixed(1)} big blinds.`));
     else {
-      const who = g.toAct === g.hero ? 'You act' : `${g.seats[g.toAct]!.name} acts`;
-      this.verdict.replaceChildren(h('p', null, me.folded ? `You are out of this hand. ${who} next.` : `${who} next.`), h('p', { class: 'fine' }, me.folded ? '' : describeHand(v, me.hole, g.board)));
+      const who = g.phase === 'cards' ? `The ${v.streets[g.street]!.toLowerCase()} comes` : g.phase === 'show' ? 'The showdown comes' : g.toAct === g.hero ? 'You act' : `${g.seats[g.toAct]!.name} acts`;
+      this.verdict.replaceChildren(h('p', null, me.folded ? `You are out of this hand. ${who} next.` : `${who} next.`), h('p', { class: 'fine' }, me.folded || me.hole.some((c) => c < 0) ? '' : describeHand(v, me.hole, g.board)));
     }
     const i = this.hands.indexOf(this.hand);
     const go = (k: number) => this.app.go(`review/${this.id}/${this.hands[k]!.detail.no}`);
@@ -274,7 +276,7 @@ export class HandPlayer {
     const a = this.hand.detail.replay!.acts[this.at];
     if (this.busy || !a) return;
     this.busy = true;
-    const ev = act(this.g, structuredClone(a));
+    const ev = step(this.g, structuredClone(a));
     this.at++;
     await this.show?.play(ev);
     this.busy = false;

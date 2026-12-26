@@ -4,7 +4,7 @@ import { type Character, readCharacter } from '../core/mind';
 import type { Profile, Session } from '../db/schema';
 import type { Backend, Me } from './backend';
 import { Brain } from './brain';
-import { readSave, type SavedGame } from './session';
+import { readLive, readSave, type SavedGame } from './session';
 import { applyTheme } from '../ui/themes';
 import { type Settings, withDefaults } from './settings';
 
@@ -14,6 +14,8 @@ export class App {
   profile!: Profile;
   sessions: Session[] = [];
   save: SavedGame | null = null;
+  /** The real-life game being followed, kept beside the practice game. */
+  live: SavedGame | null = null;
   characters = new Map<string, Character>();
   houses = new Map<HouseId, HouseRow>();
   settings: Settings = withDefaults({});
@@ -26,11 +28,17 @@ export class App {
     const s = await this.api.snapshot();
     this.profile = s.profile;
     this.sessions = s.sessions;
-    this.save = readSave(s.save);
+    const kept = s.save as { v?: number; auto?: unknown; live?: unknown } | null;
+    this.save = readSave(kept?.v === 2 ? kept.auto : kept);
+    this.live = readLive(kept?.v === 2 ? kept.live : null);
     this.settings = withDefaults(s.profile.settings);
     this.houses = new Map((s.houses ?? []).map((x) => [x.game, x]));
     this.characters = new Map((s.characters ?? []).map(readCharacter).filter((c) => c !== null).map((c) => [c.id, c]));
     applyTheme(this.settings.theme, this.settings.colourSafe);
+  }
+  /** Store both games in progress. A game out of the running has nothing left to resume. */
+  keepGames() {
+    return this.save || this.live ? this.api.putSave({ v: 2, auto: this.save, live: this.live }) : this.api.clearSave();
   }
   async patch(p: Partial<Profile>) {
     Object.assign(this.profile, p);
