@@ -168,9 +168,15 @@ test('a reload right after signing in keeps the account', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Pick a game' })).toBeVisible();
 });
 
-test('bad links and bad keys get clear answers', async ({ page }) => {
+test('a bad invitation link says so', async ({ page }) => {
   await page.goto('./#/redeem/not.real');
+  // The join screen asks for a passkey browser before it looks at the link, and Playwright's Linux
+  // WebKit ships no WebAuthn, so there it shows "Open this in your browser" instead. Real Safari has it.
+  test.skip(!(await page.evaluate(() => typeof window.PublicKeyCredential === 'function')), 'this build has no WebAuthn');
   await expect(page.getByRole('alert')).toHaveText('This invitation link is not valid. Ask for a new one.');
+});
+
+test('bad keys get clear answers', async ({ page }) => {
   await page.goto('./#/root');
   await page.getByLabel('Break-glass key').fill('ABCDE-FGHJK');
   await page.getByRole('button', { name: 'Sign in as root' }).click();
