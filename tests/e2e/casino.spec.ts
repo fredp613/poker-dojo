@@ -36,6 +36,9 @@ async function round(page: Page, first = 'stand') {
 }
 const money = async (page: Page) => Number((await page.getByTestId('my-stack').innerText()).replace(/[$,]/g, ''));
 const check = async (page: Page, name: string) => {
+  // A sheet fades in over .22s (@keyframes rise). Checked mid-fade, axe reads the felt through it
+  // instead of the button's own colour, so let it settle first, as the other specs do.
+  await page.waitForTimeout(250);
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(r.violations.map((v) => `${name}: ${v.id} ${v.nodes[0]!.target} ${v.nodes[0]!.failureSummary}`)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} overflows`).toBeLessThanOrEqual(0);

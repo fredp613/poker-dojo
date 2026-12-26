@@ -63,6 +63,9 @@ test('the family screen, and Solitaire on screen and with real cards', async ({ 
   await page.getByTestId('leave').click();
   await page.getByTestId('drop').click();
   await page.getByRole('button', { name: 'Drop it' }).click();
+  // Dropping clears the saved game after the screen already says it is gone, so starting the next
+  // game too quickly is still offered the old save ("Replace your saved game?") and never asks for cards.
+  await page.waitForTimeout(1000);
 
   await open(page, 'patience', { real: true });
   await pick(page, 'Kh Qs 2d 5c 9h 8s Ad');

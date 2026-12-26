@@ -10,7 +10,7 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "npm run build:e2e && playwright test --project=phone --project=desktop --project=server --project=sanity",
+    "test:e2e": "npm run build:e2e && playwright test --project=phone --project=phone-webkit --project=desktop --project=server --project=sanity",
     "test:all": "npm run typecheck && npm test && npm run test:e2e && npm run build",
     "calibrate": "tsx scripts/calibrate.ts",
     "art": "tsx scripts/build-art.ts",
