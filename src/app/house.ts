@@ -1,3 +1,4 @@
+import type { FamilyId } from '../core/family/types';
 import type { HouseMark } from '../core/casino/advice';
 import { type HouseCoach, coachesFor } from '../core/casino/coaches';
 import { levelOf } from '../core/casino/levels';
@@ -33,7 +34,7 @@ export interface HouseSave {
   fresh?: Record<string, number>;
 }
 
-export function houseRow(app: App, game: HouseId): HouseRow {
+export function houseRow(app: App, game: HouseId | FamilyId): HouseRow {
   let r = app.houses.get(game);
   if (!r) app.houses.set(game, (r = { game, rating: START_RATING, games: 0, peak: START_RATING, coachId: null, save: null }));
   return r;

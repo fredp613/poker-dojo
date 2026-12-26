@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import * as THREE from 'three';
 import type { HouseId } from '../core/casino/types';
 import { colourOf, pocketName } from '../core/casino/roulette';
@@ -140,6 +141,10 @@ export async function createHouse3D(o: HouseSetup): Promise<HouseStage> {
     x.lineWidth = U * 0.025;
     const arc = (text: string, py: number, px: number, bend: number) => {
       x.font = `700 ${px * U}px ${DISPLAY}`;
+      // Longer languages get smaller letters rather than running off the felt.
+      const room = 4.3 * U;
+      const full = x.measureText(text).width;
+      if (full > room) x.font = `700 ${(px * U * room) / full}px ${DISPLAY}`;
       const widths = [...text].map((c) => x.measureText(c).width);
       const all = widths.reduce((a, b) => a + b, 0);
       let at = -all / 2;
@@ -155,30 +160,30 @@ export async function createHouse3D(o: HouseSetup): Promise<HouseStage> {
       }
     };
     if (o.game === 'blackjack') {
-      arc(o.words[0] ?? '', 0.3, 0.27, 6);
-      arc(o.words[1] ?? '', 0.62, 0.155, 6);
+      arc(tr(o.words[0] ?? ''), 0.3, 0.27, 6);
+      arc(tr(o.words[1] ?? ''), 0.62, 0.155, 6);
     }
     if (o.game === 'baccarat') {
       for (const [cx, name] of [[-1.12, 'Player'], [1.12, 'Banker']] as const) {
         x.strokeRect(X(cx - 0.98), Y(-0.85), 1.96 * U, 1.42 * U);
         x.font = `700 ${0.27 * U}px ${DISPLAY}`;
-        x.fillText(name, X(cx), Y(0.8));
+        x.fillText(tr(name), X(cx), Y(0.8), 1.9 * U);
       }
       x.font = `600 ${0.15 * U}px ${DISPLAY}`;
-      x.fillText(o.words[0] ?? '', X(0), Y(1.32));
+      x.fillText(tr(o.words[0] ?? ''), X(0), Y(1.32));
     }
     if (o.game === 'craps') {
       [4, 5, 6, 8, 9, 10].forEach((n, i) => {
         const cx = -2.05 + i * 0.82;
         x.strokeRect(X(cx - 0.39), Y(-1.12), 0.78 * U, 0.78 * U);
         x.font = `800 ${(n === 6 || n === 9 ? 0.3 : 0.4) * U}px ${DISPLAY}`;
-        x.fillText(n === 6 ? 'Six' : n === 9 ? 'Nine' : String(n), X(cx), Y(-0.66));
+        x.fillText(n === 6 ? tr('Six') : n === 9 ? tr('Nine') : String(n), X(cx), Y(-0.66));
       });
       x.font = `700 ${0.24 * U}px ${DISPLAY}`;
       x.strokeRect(X(-2.44), Y(-0.24), 4.88 * U, 0.52 * U);
-      x.fillText('Come', X(0), Y(0.03));
+      x.fillText(tr('Come'), X(0), Y(0.03));
       x.strokeRect(X(-2.44), Y(0.95), 4.88 * U, 0.36 * U);
-      x.fillText('Pass line', X(0), Y(1.14));
+      x.fillText(tr('Pass line'), X(0), Y(1.14));
     }
   };
 
@@ -348,7 +353,7 @@ export async function createHouse3D(o: HouseSetup): Promise<HouseStage> {
       x.rotate(-Math.PI / 2);
       x.fillText(text, 0, 5);
     }) } : { color: c, roughness: 0.4 })));
-    puck.add(disc('On', '#1b1820', '#fbf7ee'), disc('Off', '#fbf7ee', '#1b1820'));
+    puck.add(disc(tr('On'), '#1b1820', '#fbf7ee'), disc(tr('Off'), '#fbf7ee', '#1b1820'));
     puck.children.forEach((c) => (c.castShadow = true));
     scene.add(puck);
   }
@@ -364,6 +369,7 @@ export async function createHouse3D(o: HouseSetup): Promise<HouseStage> {
   let slow = 0;
   let gap = 32;
   let drew = false;
+  let dirty = false;
   let awake = 0;
   const clock = () => performance.now() / 1000;
   const alive = (dt: number) => {
@@ -410,12 +416,14 @@ export async function createHouse3D(o: HouseSetup): Promise<HouseStage> {
       alive(Math.min(0.1, (now - last) / 1000));
       last = now;
       drew = true;
+      dirty = false;
       draw();
     }
     const busy = moving.size > 0 || ((people.some(Boolean) || o.game === 'roulette') && !calm && (effort < 3 || now < awake));
-    if (busy || drew) raf = requestAnimationFrame(loop);
+    if (busy || drew || dirty) raf = requestAnimationFrame(loop);
   };
   const wake = () => {
+    dirty = true;
     awake = performance.now() + 1500;
     if (!raf && !dead) raf = requestAnimationFrame(loop);
   };

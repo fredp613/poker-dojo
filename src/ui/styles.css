@@ -473,6 +473,49 @@ ul.answers .wrong { box-shadow: inset 0 0 0 2px var(--worst); }
 .showdown .remarks { flex-wrap: wrap; }
 .preview { font-weight: 700; }
 
+/* Family games */
+.tap { position: absolute; background: none; border: 0; padding: 0; border-radius: 6px; pointer-events: auto; cursor: pointer; z-index: 1; }
+.tap[aria-disabled=true] { background: #120b2055; cursor: default; }
+.tap.point { box-shadow: 0 0 0 4px var(--raise), 0 0 20px 6px color-mix(in srgb, var(--raise) 60%, transparent); z-index: 2; }
+.tap:focus-visible { outline: 3px solid var(--sky); outline-offset: 1px; z-index: 3; }
+.tag { position: absolute; left: 0; top: 0; padding: 2px 9px; border-radius: 10px; background: var(--plum-deep); color: var(--stock); font-weight: 700; font-size: .85rem; white-space: nowrap; pointer-events: none; }
+.tag.big { background: none; font-size: 1.9rem; line-height: 1; text-shadow: 0 1px 4px #000a; }
+.tag.big.s1, .tag.big.s2 { color: #ff8d8d; }
+.tag.faint { opacity: .55; }
+.tag.gold { background: var(--gold); color: #17110f; }
+.tag.trump { background: var(--gold); color: #17110f; font: 800 1.05rem/1.3 var(--display); }
+.k0 { --k: #c22f38; --ki: #fff; }
+.k1 { --k: #efb92c; --ki: #241a05; }
+.k2 { --k: #1f7f4f; --ki: #fff; }
+.k3 { --k: #2764ad; --ki: #fff; }
+.tag.k0, .tag.k1, .tag.k2, .tag.k3, .suit-btn.k0, .suit-btn.k1, .suit-btn.k2, .suit-btn.k3, .deck-card.k0, .deck-card.k1, .deck-card.k2, .deck-card.k3, .slot-card.on.k0, .slot-card.on.k1, .slot-card.on.k2, .slot-card.on.k3 { background: var(--k); color: var(--ki) !important; }
+.deck-card.wild, .slot-card.on.wild { background: #1f1830; color: #fbf7ee !important; box-shadow: inset 0 0 0 1px #fff5; }
+.shape { width: .72em; height: .72em; }
+.suit-btn .shape { width: 34px; height: 34px; }
+.suit.colours { grid-template-columns: repeat(7, 1fr); }
+.suit-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.suit-btn { min-height: 84px; border-radius: 12px; display: grid; place-items: center; align-content: center; gap: 4px; background: #fbf7ee; color: #17141c; font-weight: 700; }
+.suit-btn i { font-style: normal; font-size: 2.1rem; line-height: 1; }
+.suit-btn.s1, .suit-btn.s2 { color: #b3141f; }
+.bids { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.bid { min-height: 50px; border-radius: 9px; background: #fbf7ee; color: #17141c; display: grid; place-items: center; align-content: center; }
+.bid b { font: 800 1.1rem/1.1 var(--display); }
+.bid small { font-size: .74rem; color: #4b4352; }
+.bid.s1 b, .bid.s2 b { color: #b3141f; }
+.bid.wide { grid-column: span 5; min-height: 46px; grid-auto-flow: column; justify-content: center; gap: 12px; }
+.bid:disabled { opacity: .3; }
+.family .plate { width: auto; }
+.family .felt:not(.people) .plate .face { width: 38px; height: 38px; }
+.family .slot { min-height: 112px; }
+.family-dock .waiting { align-self: center; flex: 1; }
+.family .news { white-space: normal; font-size: 1.05rem; line-height: 1.2; min-height: 2.4em; }
+.family.patience .news { min-height: 0; }
+.family .coach-line { font-size: .92rem; }
+.seat-row.two { grid-template-columns: 38px minmax(0, 1fr); }
+.you-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.you-row .face { width: 34px; height: 34px; }
+.family-lobby details summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
+
 /* Themes and decks */
 .themes, .decks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .themes legend, .decks legend { grid-column: 1 / -1; }
@@ -581,6 +624,8 @@ thead th { font-size: .84rem; color: var(--soft); }
 .gate-panel { width: 100%; max-width: 400px; display: grid; gap: 16px; background: var(--plum); border-radius: 18px; padding: 22px 20px 16px; position: relative; box-shadow: 0 18px 50px #0007; }
 .wordmark { font: 800 1.2rem/1 var(--display); color: var(--gold); }
 .gate-links { display: grid; justify-items: start; }
+.gate-lang { display: flex; gap: 1.25rem; margin-top: 1rem; }
+.gate-lang [aria-pressed=true] { text-decoration: none; font-weight: 700; color: var(--stock); }
 
 /* Coaches */
 .coaches { display: grid; }

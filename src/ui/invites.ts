@@ -1,3 +1,4 @@
+import { locale } from '../i18n';
 import type { App } from '../app/app';
 import trust from '../config/root-trust.json';
 import { unlockRoot } from '../auth/crypto';
@@ -33,7 +34,7 @@ export function invitesScreen(app: App) {
       app.api.kind === 'local' ? h('p', { class: 'fine' }, 'This site has no server, so it cannot see when someone on another device joins. To cancel an invitation everywhere, add its ID to public/revoked.json in the repository.') : '');
   };
   const row = (i: Invite) => {
-    const state = i.revokedAt ? 'Cancelled' : i.redeemedAt ? `Used by ${i.redeemedBy}` : i.expiresAt < Date.now() ? 'Expired' : `Open until ${new Date(i.expiresAt).toLocaleDateString()}`;
+    const state = i.revokedAt ? 'Cancelled' : i.redeemedAt ? `Used by ${i.redeemedBy}` : i.expiresAt < Date.now() ? 'Expired' : `Open until ${new Date(i.expiresAt).toLocaleDateString(locale())}`;
     return h('li', null, h('div', null, h('strong', null, i.note || 'No name'), h('p', null, `${i.role === 'admin' ? 'Admin' : 'Player'}. ${state}`), h('p', { class: 'fine code-id' }, `ID ${i.id}`)),
       !i.revokedAt && (i.redeemedAt || i.expiresAt > Date.now()) ? h('button', { class: 'btn', onclick: async () => {
         if (!(await confirmSheet('Cancel this invitation?', app.api.kind === 'local' ? 'It stops working on this device. To cancel it on every device, also add its ID to revoked.json.' : 'The link stops working, and an account made with it can no longer sign in.', 'Cancel invitation', 'Keep it'))) return;

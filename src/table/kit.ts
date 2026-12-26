@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ATLAS, BACK, type DeckStyle, deckUrl, frameOf } from './atlas';
 import { breakChips, CHIP_COLORS, type Pose, type Thing } from './pose';
+import { paintColour, paintJoker } from './colours';
 import { chipFace } from './textures';
 
 export const CARD_W = 0.62;
@@ -27,6 +28,24 @@ async function download(url: string, progress: (share: number) => void): Promise
   return new Blob(parts, { type: 'image/webp' });
 }
 
+/** The sheet has room for a few more faces: jokers for 500, or a whole deck of coloured cards. */
+async function withExtras(tex: THREE.Texture, extra: 'jokers' | 'colours') {
+  const c = document.createElement('canvas');
+  c.width = ATLAS.cw * ATLAS.cols;
+  c.height = ATLAS.ch * ATLAS.rows;
+  const x = c.getContext('2d')!;
+  x.drawImage(tex.image as HTMLImageElement, 0, 0, c.width, c.height);
+  tex.dispose();
+  await document.fonts.load('800 40px "Rokkitt Variable"').catch(() => {});
+  for (let f = extra === 'colours' ? 0 : 52; f < 54; f++) {
+    const at = frameOf(f >= 52 ? f + 3 : f);
+    x.clearRect(at.x, at.y, ATLAS.cw, ATLAS.ch);
+    if (extra === 'colours') paintColour(x, at.x, at.y, ATLAS.cw, ATLAS.ch, f);
+    else paintJoker(x, at.x, at.y, ATLAS.cw, ATLAS.ch, f === 53);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
 export interface Kit {
   card(): Thing;
   chips(): Thing;
@@ -34,9 +53,10 @@ export interface Kit {
 }
 
 /** Cards and chips, shared by the poker table and the casino games. */
-export async function createKit(scene: THREE.Scene, renderer: THREE.WebGLRenderer, deck: DeckStyle, progress: (share: number) => void): Promise<Kit> {
+export async function createKit(scene: THREE.Scene, renderer: THREE.WebGLRenderer, deck: DeckStyle, progress: (share: number) => void, extra?: 'jokers' | 'colours'): Promise<Kit> {
   const art = URL.createObjectURL(await download(deckUrl(deck), progress));
-  const tex = await new THREE.TextureLoader().loadAsync(art).finally(() => URL.revokeObjectURL(art));
+  let tex: THREE.Texture = await new THREE.TextureLoader().loadAsync(art).finally(() => URL.revokeObjectURL(art));
+  if (extra) tex = await withExtras(tex, extra);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const sheetW = ATLAS.cw * ATLAS.cols;
@@ -90,7 +110,9 @@ export async function createKit(scene: THREE.Scene, renderer: THREE.WebGLRendere
       scene.add(g);
       const self = {
         face(c: number) {
-          front.geometry = geoFor(c >= 0 ? c : BACK + back);
+          // Faces past the ordinary 52 sit after the backs; second copies are 100 higher.
+          const f = c % 100;
+          front.geometry = geoFor(c < 0 ? BACK + back : f >= 52 ? f + 3 : f);
         },
         place(p: Pose) {
           g.position.set(p.x, p.z + 0.006, p.y);

@@ -105,7 +105,7 @@ export const characters = sqliteTable('characters', {
 /** Blackjack, roulette, craps and baccarat: each keeps its own rating, coach and game in progress. */
 export const houseGames = sqliteTable('house_games', {
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  game: text('game', { enum: ['blackjack', 'roulette', 'craps', 'baccarat'] }).notNull(),
+  game: text('game', { enum: ['blackjack', 'roulette', 'craps', 'baccarat', 'five', 'eights', 'last', 'war', 'patience'] }).notNull(),
   rating: integer('rating').notNull(),
   games: integer('games').notNull(),
   peak: integer('peak').notNull(),

@@ -1,4 +1,5 @@
 import { isHouse } from '../src/core/casino/types';
+import { isFamily } from '../src/core/family/types';
 import { type Character, readCharacter } from '../src/core/mind';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -291,7 +292,7 @@ export function createApp(cfg: Config) {
     const game = String(req.params.game);
     const { rating, games, peak, coachId, save } = req.body ?? {};
     const whole = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < 1e6;
-    if (!isHouse(game) || ![rating, games, peak].every(whole)) throw new HttpError(400, 'Bad request.');
+    if (!(isHouse(game) || isFamily(game)) || ![rating, games, peak].every(whole)) throw new HttpError(400, 'Bad request.');
     store.saveHouseGame({ userId: uid(req), game, rating, games, peak, coachId: typeof coachId === 'string' ? coachId.slice(0, 20) : null, save: save ?? null, updatedAt: Date.now() });
     res.json({});
   });

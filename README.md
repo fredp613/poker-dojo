@@ -1,6 +1,6 @@
 # Poker Dojo
 
-Practise ten poker games and four casino games against AI opponents, on a 3D table, with coaches, live odds, graded decisions and an Elo-style rating. Play money only.
+Practise ten poker games and four casino games, and play five family card games, against AI opponents, on a 3D table, with coaches, live odds, graded decisions and an Elo-style rating. Play money only.
 
 **Play:** https://fredp613.github.io/poker-dojo/ (by invitation)
 
@@ -12,6 +12,8 @@ Practise ten poker games and four casino games against AI opponents, on a 3D tab
 - **Five camera views**, from overhead to face to face with animated cartoon players, and eleven table designs. Try them mid-game and set a default.
 - **Six themes:** Casino, 1920s, 1970s, High roller, Underground and Mafia, each with its own colours, headline font and table. A colour-blind mode works with all of them.
 - **Ten decks:** five classics (large index, English, four-colour, jumbo, vintage) and five with invented characters (outlaws, basketball, hockey, gridiron, football). Four card sizes.
+- **Family friendly:** 500 (43 cards, or the 46-card Quebec deck with two jokers), Crazy Eights, Last Card (our own colour-matching game), War and Solitaire. No betting. Every one plays against the app, or alongside real cards on your own table, with hints.
+- **English and French:** pick a language in Settings or on the sign-in page. It is kept with your account, and a new player starts in the language of their browser.
 - **Cards face down, if you like:** hold them to lift and look, as at a real table.
 - **Players with feelings:** everyone has a personality, a mood and six meters that move with the game, and they needle each other. Tap a player to see, or to say something. You have a character too, and it grows steadier the more you play.
 - **Full or minimal betting panel.** The table grows into the space.

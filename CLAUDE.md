@@ -1,6 +1,6 @@
 # Poker Dojo
 
-Practice app for poker and four casino games. Read `README.md` for features and `docs/architecture.md` for structure.
+Practice app for poker, four casino games and five family card games, in English and French. Read `README.md` for features and `docs/architecture.md` for structure.
 
 ## Commands
 
@@ -19,6 +19,10 @@ Practice app for poker and four casino games. Read `README.md` for features and 
 - All SQL goes in `src/db/store.ts` and must work on both drivers. After editing `schema.ts`, run `npm run db:generate` and commit `drizzle/` and `src/db/migrations.ts`. Never edit a released migration.
 - Casino games live in `src/core/casino`. A new one implements the functions `play.ts` calls and gets a level list, coaches, regulars, questions and a board in `src/ui/house-boards.ts`. Advice may use `visible(g)`, never `g.dealer[1]` or `g.shoe`.
 - Casino ratings follow decisions and answers, never winnings.
+- Family games live in `src/core/family`, one pure engine each, with a `manual` flag for real cards. Hints and opponents go through the `think…` functions, which must not read hidden cards.
+- The colour game is called Last Card and has its own art. Keep the Uno name and look out of it.
+- Write text in English in the code. French is `src/i18n/fr.ts`, keyed by that English with `{0}` where a value goes; `src/i18n/index.ts` swaps it on the page. New or changed text needs a French line, or `tests/unit/french.test.ts` fails. Text joined from pieces is only caught in the browser: `SAID=/tmp/said.txt npx playwright test && npm run french /tmp/said.txt`.
+- Words drawn on the table need `tr()`. Names people type go through `keepName()` so they are never translated.
 - Scores from `eval.ts` are "higher wins" for every game, including low ones.
 - Changing `src/core/ai`? Run `npm run calibrate` and update `docs/calibration.md`. Level order must hold.
 - Moods reach the bots only as a `Tone` from `toneOf()`. After changing `src/core/mind.ts`, check level order with `npm run calibrate -- nlhe 1500 moods`.

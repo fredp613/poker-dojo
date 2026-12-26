@@ -1,3 +1,4 @@
+import { locale } from '../i18n';
 import type { RatingPoint } from '../app/stats';
 import { h } from './dom';
 
@@ -70,6 +71,6 @@ export function lineChart(c: LineChart): HTMLElement {
 export function ratingChart(points: RatingPoint[], start: number, label: string): HTMLElement {
   return lineChart({
     label, values: [start, ...points.map((p) => p.rating)], now: `Now ${points.at(-1)?.rating ?? start}`, pad: 15,
-    read: (i) => (i === 0 ? `Start: ${start}` : `Game ${i}, ${new Date(points[i - 1]!.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: ${points[i - 1]!.rating}`),
+    read: (i) => (i === 0 ? `Start: ${start}` : `Game ${i}, ${new Date(points[i - 1]!.at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })}: ${points[i - 1]!.rating}`),
   });
 }

@@ -2,6 +2,7 @@ import type { App } from '../app/app';
 import type { Settings } from '../app/settings';
 import { DECKS, type DeckStyle, thumbUrl } from '../table/atlas';
 import { CARD_SIZES, type CardSize } from '../table/looks';
+import { LANGS } from '../i18n';
 import { characterOf, keepCharacters } from '../app/minds';
 import { PERSONAS } from '../core/mind';
 import { designChoices, viewChoices } from './look';
@@ -44,6 +45,9 @@ export function settingsForm(app: App, inGame = false): HTMLElement {
   const drawDecks = () => deckBox.replaceChildren(deckChoices(S.deck, (d) => app.set('deck', d)));
   drawDecks();
   return h('div', { class: 'settings' },
+    h('section', null, h('h3', null, 'Language'),
+      choice('Language', LANGS.map((l) => ({ value: l.id, label: l.name })), S.language, (v) => app.set('language', v)),
+      h('p', { class: 'fine' }, 'The app starts in this language on every device you sign in on.')),
     h('section', null, h('h3', null, 'Look'),
       themeChoices(S.theme, (v) => {
         app.set('theme', v);
