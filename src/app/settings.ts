@@ -1,8 +1,10 @@
+import type { Lang } from '../i18n';
 import type { DeckStyle } from '../table/atlas';
 import type { CardSize, DesignId, ViewId } from '../table/looks';
 import type { ThemeId } from '../ui/themes';
 
 export interface Settings {
+  language: Lang;
   view: ViewId;
   design: DesignId;
   deck: DeckStyle;
@@ -40,7 +42,7 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
-  view: 'high', design: 'dojo', deck: 'big', back: 0, theme: 'casino', colourSafe: false, cardSize: 'm', peek: false, panel: 'full', moods: true, trash: true, questions: true, persona: 'steady', pace: 'normal', sound: true, autoDeal: false,
+  language: 'en',   view: 'high', design: 'dojo', deck: 'big', back: 0, theme: 'casino', colourSafe: false, cardSize: 'm', peek: false, panel: 'full', moods: true, trash: true, questions: true, persona: 'steady', pace: 'normal', sound: true, autoDeal: false,
   showWin: true, showPrice: true, showOuts: true, showFinish: true, readRanges: true, hints: true, suggest: true, coachTalk: true, revealFolded: false, revision: 3,
 };
 

@@ -4,6 +4,7 @@ import { money, resultText } from '../app/session';
 import { PACE } from '../app/settings';
 import { coachById } from '../core/coaches';
 import { type GameEvent, type GameState, potTotal, viewFor } from '../core/engine';
+import { keepNamesIn } from '../i18n';
 import { replayTo, step } from '../core/replay';
 import { describeHand, type VariantId, VARIANTS } from '../core/variants';
 import type { DecisionRecord, Hand } from '../db/schema';
@@ -24,6 +25,7 @@ const cards = (s: string) => h('span', { class: 'cards-inline' }, s.split(' ').f
 export function gameReviewScreen(app: App, id: string) {
   const root = h('main', { class: 'page stats', 'data-testid': 'game-review' }, h('h1', null, 'Game review'), h('p', { class: 'waiting' }, 'Going back over your hands'));
   void app.api.hands().then((all) => {
+    keepNamesIn(all);
     const r = reviewGame(all, id);
     const x = app.sessions.find((s) => s.id === id);
     if (!r.hands.length) return root.replaceChildren(h('h1', null, 'Game review'), h('p', null, 'The hands from this game are no longer stored.'));
@@ -106,6 +108,7 @@ export class HandPlayer {
   async start() {
     const all = await this.app.api.hands();
     if (this.dead) return;
+    keepNamesIn(all);
     this.hands = all.filter((x) => x.sessionId === this.id && x.detail.replay).sort((a, b) => a.detail.no - b.detail.no);
     const hand = this.hands.find((x) => x.detail.no === this.no);
     if (!hand) {

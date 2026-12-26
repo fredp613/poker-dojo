@@ -35,6 +35,7 @@ const P = (d: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 export const ICONS = {
   play: P('<path d="M6 3h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 7l3 1-3 11"/><path d="M10.5 8.5c-2 2.5-3 3.200-3 4.600a1.500 1.500 0 0 0 3 .4 1.500 1.500 0 0 0 3-.4c0-1.400-1-2.100-3-4.600z"/>'),
   casino: P('<rect x="3" y="9" width="12" height="12" rx="2.500"/><path d="M11 5.500l1.200-1.700a2 2 0 0 1 2.800-.5l5.300 3.800a2 2 0 0 1 .5 2.800L18 13.500"/><path d="M7 13h.01M11 17h.01M16.500 8h.01"/>'),
+  family: P('<rect x="3" y="6" width="9" height="13" rx="2" transform="rotate(-10 7.500 12.500)"/><path d="M13 5.500l5.600 1.100a2 2 0 0 1 1.600 2.300l-1.700 9a2 2 0 0 1-2.300 1.600l-3.200-.6"/><path d="M7.500 10.500v4M5.500 12.500h4"/>'),
   coach: P('<path d="M4 5h16v10H9l-5 4z"/><path d="M8.500 10h7"/>'),
   stats: P('<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>'),
   settings: P('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),

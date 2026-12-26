@@ -7,6 +7,8 @@ src/core/      Rules and AI. Pure TypeScript: no DOM, no storage, no Date, seede
   variants.ts    The ten games as data.
   ai/            ranges (hand reading), solver (CFR+), bot (levels), analysis (odds, grading), draws
   casino/        Blackjack, roulette, craps, baccarat: rules, odds, advice, questions, regulars
+  family/        500, Crazy Eights, Last Card, War, Solitaire: rules and opponents
+src/i18n/      French: the dictionary, the translator, and the watcher that applies it
 src/db/        Drizzle schema, generated migrations, Store (every query)
 src/auth/      WebCrypto only: root key, invitations, password hashing, passkey checks
 src/table/     Show (moves things), the Three.js stage that draws them, views and designs (looks.ts), players (people.ts)
@@ -43,6 +45,10 @@ server/        Express, Passport, sessions
 **A theme is a set of colours.** `src/ui/themes.ts` fills the variables at the top of `styles.css`. What players do (`--raise`, `--call`, `--allin`) keeps the same colours in every theme and only changes in colour-blind mode.
 
 **Decks are drawn once.** `npm run art` renders each into one sheet. A new deck is an entry in `src/table/atlas.ts` and a face function in `scripts/`. Real players, teams and leagues are off limits: invent them.
+
+**Family games share one table.** `src/ui/family/base.ts` runs turns, saving, undo and hints. Each game only describes its cards, places to tap and buttons, and `cards3d.ts` moves cards to match. Saves sit in the same table as the casino games.
+
+**French is applied to the page, not to every call.** A `MutationObserver` translates text as it appears, from a dictionary keyed by the English. That keeps the code readable and lets a language switch happen at once, with the English kept beside each piece of text. The cost is that sentences built from parts need patterns, so tests list anything without a translation. The dictionary loads only when French is chosen.
 
 ## Threat notes
 

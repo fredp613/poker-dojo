@@ -17,6 +17,7 @@
     "db:generate": "drizzle-kit generate && tsx scripts/embed-migrations.ts",
     "root:new": "tsx scripts/root-keygen.ts",
     "root:rotate": "tsx scripts/root-keygen.ts --rotate",
+    "french": "tsx scripts/french.ts",
     "build:e2e": "E2E=1 vite build --outDir dist-e2e",
     "test:sanity": "npm run build:e2e && vitest run tests/unit/engine.test.ts tests/unit/auth.test.ts && playwright test --project=sanity --reporter=list"
   },

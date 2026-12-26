@@ -5,6 +5,7 @@ import { LocalBackend } from './app/local-backend';
 import { ServerBackend } from './app/server-backend';
 import { loadSql } from './app/sql';
 import trust from './config/root-trust.json';
+import { firstLang, missing, setLanguage } from './i18n';
 import { coachesScreen } from './ui/coaches';
 import { h, icon, type ICONS } from './ui/dom';
 import { redeemScreen, rootScreen, signInScreen, upgradeScreen } from './ui/gate';
@@ -16,6 +17,12 @@ import { isHouse } from './core/casino/types';
 import { casinoScreen } from './ui/casino';
 import { realSetupScreen } from './ui/real-setup';
 import { RealTable } from './ui/real-table';
+import { familyGame, kept } from './app/family';
+import { FiveTable } from './ui/family/five';
+import { familyScreen, playAgain } from './ui/family/lobby';
+import { PatienceTable } from './ui/family/patience';
+import { ShedTable } from './ui/family/shed';
+import { WarTable } from './ui/family/war';
 import { HouseScreen } from './ui/house-screen';
 import { progressBar } from './ui/progress';
 import { settingsScreen } from './ui/settings';
@@ -39,7 +46,7 @@ async function enter(me: Me) {
   go('play');
 }
 
-const TABS: [string, string, keyof typeof ICONS][] = [['play', 'Poker', 'play'], ['casino', 'Casino', 'casino'], ['coaches', 'Coaches', 'coach'], ['stats', 'Stats', 'stats'], ['settings', 'Settings', 'settings']];
+const TABS: [string, string, keyof typeof ICONS][] = [['play', 'Poker', 'play'], ['casino', 'Casino', 'casino'], ['family', 'Family', 'family'], ['coaches', 'Coaches', 'coach'], ['stats', 'Stats', 'stats'], ['settings', 'Settings', 'settings']];
 
 function shell(active: string, screen: HTMLElement) {
   const tabs = canInvite(app!.me) ? [...TABS, ['invites', 'Invite', 'invite'] as const] : TABS;
@@ -98,6 +105,17 @@ function route_() {
       void t.start();
       return;
     }
+    case 'family': {
+      const g = familyGame(rest[0] ?? '');
+      if (g && rest[1] === 'again') return void playAgain(app, g);
+      const save = g ? kept(app, g).save : null;
+      if (!g || !save || save.done) return shell(name, familyScreen(app));
+      const t = new { five: FiveTable, eights: ShedTable, last: ShedTable, war: WarTable, patience: PatienceTable }[g](app, save);
+      table = t;
+      root.replaceChildren(t.el);
+      void t.start();
+      return;
+    }
     case 'coaches':
       return shell(name, coachesScreen(app, rest[0]));
     case 'stats':
@@ -112,8 +130,11 @@ function route_() {
 }
 
 lastTheme();
+// Lets a test, or a curious translator in the console, list text with no translation.
+Object.assign(window, { dojoMissing: missing });
 
 async function boot() {
+  await setLanguage(firstLang());
   const mode = document.querySelector<HTMLMetaElement>('meta[name=backend]')?.content;
   const bar = progressBar('Setting the table');
   document.querySelector('.boot')?.replaceChildren(bar.el);

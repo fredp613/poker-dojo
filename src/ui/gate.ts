@@ -3,6 +3,7 @@ import { type Backend, type Me, UserError } from '../app/backend';
 import { claimAdminKey, unlockAdmin } from '../auth/invites';
 import { MIN_PASSWORD, passwordProblem, usernameProblem } from '../auth/rules';
 import trust from '../config/root-trust.json';
+import { LANGS, language, locale, setLanguage } from '../i18n';
 import { h, toast } from './dom';
 import { rememberKey, rootSigner } from './invites';
 
@@ -81,9 +82,18 @@ async function becomeAdmin(api: Backend, token: string, code: string, password: 
   rememberKey(await unlockAdmin(k, password));
 }
 
+/** Before signing in there are no settings yet, so the choice sits on the page. */
+function languages() {
+  const box = h('div', { class: 'gate-lang', role: 'group', 'aria-label': 'Language' });
+  const paint = () => box.replaceChildren(...LANGS.map((l) => h('button', { type: 'button', class: 'link', lang: l.id, translate: 'no', 'data-testid': `lang-${l.id}`, 'aria-pressed': String(l.id === language()), onclick: () => void setLanguage(l.id).then(paint) }, l.name)));
+  paint();
+  return box;
+}
+
 const frame = (...kids: (Node | null)[]) => h('main', { class: 'gate' },
   h('div', { class: 'gate-art', 'aria-hidden': 'true' }, [51, 46, 41, 36, 34].map((c, i) => h('i', { style: { '--i': i, 'background-position': `${((c % 13) / 12) * 100}% ${(Math.floor(c / 13) / 4) * 100}%` } }))),
-  h('div', { class: 'gate-panel' }, h('p', { class: 'wordmark' }, 'Poker Dojo'), kids));
+  h('div', { class: 'gate-panel' }, h('p', { class: 'wordmark' }, 'Poker Dojo'), kids, languages()));
+
 
 export function signInScreen(api: Backend, enter: (m: Me) => Promise<void>, go: (r: string) => void) {
   const err = problem();
@@ -190,7 +200,7 @@ export function redeemScreen(api: Backend, token: string, enter: (m: Me) => Prom
     field('password', 'Choose a password', secret('new-password'), `Any ${MIN_PASSWORD} characters or more.`),
     err, h('p', { class: 'fine' }, 'Next, your device asks you to save a passkey. You need both to sign in.'),
     h('button', { class: 'btn primary', type: 'submit' }, 'Create account and passkey'));
-  if (token) void api.checkInvite(token).then((i) => (status.textContent = `Your ${i.role === 'admin' ? 'admin ' : ''}invitation is good until ${new Date(i.expiresAt).toLocaleDateString()}.`), (x) => {
+  if (token) void api.checkInvite(token).then((i) => (status.textContent = `Your ${i.role === 'admin' ? 'admin ' : ''}invitation is good until ${new Date(i.expiresAt).toLocaleDateString(locale())}.`), (x) => {
     say(err, explain(x));
     status.textContent = '';
   });
