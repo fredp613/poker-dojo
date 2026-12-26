@@ -735,7 +735,7 @@ export class TableScreen {
     if (tip && !placed) kids.push(h('div', { class: 'presets' }, tip));
     const coach = coachById(this.app.profile.coachId);
     kids.push(h('div', { class: 'acts' },
-      this.app.settings.hints && mine && this.pending ? h('button', { class: 'ask', 'aria-label': `Ask ${coach.name} for a hint`, 'data-testid': 'hint', onclick: () => this.askCoach() }, face(coach.id)) : null,
+      this.app.settings.hints && (g.manual ? into === this.controls && !this.me.folded : mine && this.pending) ? h('button', { class: 'ask', 'aria-label': `Ask ${coach.name} for a hint`, 'data-testid': 'hint', onclick: () => this.askCoach() }, face(coach.id)) : null,
       L.canCheck ? null : h('button', { class: 'btn', 'data-testid': 'fold', onclick: () => choose({ type: 'fold' }) }, 'Fold'),
       h('button', { class: 'btn call', 'data-testid': 'call', onclick: () => choose({ type: L.canCheck ? 'check' : 'call' }) }, L.canCheck ? 'Check' : [L.toCall >= who.stack ? 'All in ' : 'Call ', h('b', null, this.fmt(L.toCall))]),
       L.canRaise ? raiseBtn : null));

@@ -12,6 +12,8 @@ export interface HintContext {
   bb: number;
   turn: number;
   fmt(n: number): string;
+  /** Said first, when the advice is about something that has not happened yet. */
+  note?: string;
   /** Left out when looking back at a finished hand. */
   play?(a: Action): void;
 }
@@ -32,6 +34,7 @@ export function hintSheet(app: App, analysis: Promise<Analysis>, x: HintContext)
     const low = Math.min(...t.lines.map((l) => l.ev));
     const alt = t.alternative;
     body.replaceChildren(
+      x.note ? h('p', { class: 'fine', 'data-testid': 'plan-note' }, x.note) : '',
       h('div', { class: 'hint-top' }, face(coach.id, '', 'face big'), h('div', null, h('p', { class: 'quote' }, t.opener), h('p', { class: 'advice', 'data-testid': 'advice' }, t.advice))),
       h('p', { class: 'short' }, t.short),
       x.play ? h('button', { class: 'btn primary', 'data-testid': 'do-it', onclick: () => go(a.lines[a.best]!.action) }, t.advice) : '',

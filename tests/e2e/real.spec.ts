@@ -159,6 +159,50 @@ test('a real-life hand: names, chips, blinds, every move, the coach, a showdown 
   await expect(page.getByTestId('verdict')).toContainText('You win $11.50');
 });
 
+test('the coach is there all hand long', async ({ page }) => {
+  test.setTimeout(200_000);
+  await asRoot(page);
+  await quick(page);
+  await setUp(page);
+  await begin(page);
+  await page.getByTestId('next').click();
+  await page.getByTestId('skip-cards').click();
+  // Someone else to act and no cards yet: asking the coach asks for them, then answers.
+  await expect(page.getByTestId('news')).toContainText('Lee to act');
+  await page.getByTestId('hint').click();
+  await pick(page, 'As Ad');
+  await expect(page.getByTestId('advice')).toContainText(/Raise|All in/, { timeout: 60_000 });
+  await expect(page.getByTestId('plan-note')).toHaveText('Your plan if Lee folds. Ask again if someone bets.');
+  await expect(page.getByTestId('do-it')).toHaveCount(0);
+  await check(page, 'plan');
+  await snap(page, 'plan');
+  await page.keyboard.press('Escape');
+  await does(page, 'Lee', 'call');
+  await expect(page.getByTestId('suggest')).toBeEnabled({ timeout: 60_000 });
+  await page.getByTestId('controls').getByTestId('call').click();
+  await expect(page.getByTestId('news')).toContainText('Dana to act');
+  await page.getByTestId('hint').click();
+  await expect(page.locator('.toast')).toContainText('nothing left to decide');
+
+  // Next hand, your turn comes before you entered anything.
+  await does(page, 'Dana', 'fold');
+  await page.getByTestId('controls').getByTestId('call').click();
+  await pick(page, 'Ah 7d 2c');
+  await page.getByTestId('hint').waitFor();
+  await does(page, 'Sam', 'call');
+  await does(page, 'Lee', 'raise');
+  await page.getByTestId('controls').getByTestId('fold').click();
+  await expect(page.getByTestId('hint')).toHaveCount(0);
+  await does(page, 'Sam', 'fold');
+  await page.getByTestId('next').click();
+  await page.getByTestId('skip-cards').click();
+  await expect(page.getByTestId('news')).toContainText('Your turn');
+  await snap(page, 'no-cards');
+  await page.getByTestId('cards-for-coach').click();
+  await pick(page, 'Ks Kd');
+  await expect(page.getByTestId('suggest')).toBeEnabled({ timeout: 60_000 });
+});
+
 test('nine players in a tournament, someone knocked out by a tap on the winner', async ({ page }) => {
   test.setTimeout(300_000);
   await asRoot(page);
